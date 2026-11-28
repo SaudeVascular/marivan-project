@@ -5,6 +5,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { FUNCOES_CLINICAS } from '../../constants/roles';
 import { Header } from '../../components/common/Layout';
 import { useToast } from '../../components/common/Toast';
+import { useAtualizacaoAutomatica } from '../../hooks/useAtualizacaoAutomatica';
 import { agendamentosService } from '../../services/agendamentos.service';
 import { usuariosService } from '../../services/usuarios.service';
 import { comTimeout } from '../../utils/comTimeout';
@@ -181,15 +182,21 @@ export function AgendaPage({ pacientes }) {
   const [mostrarForm, setMostrarForm] = React.useState(false);
   const [processandoId, setProcessandoId] = React.useState(null);
 
-  const carregar = React.useCallback(() => {
-    setCarregando(true);
-    agendamentosService.listarPorData(dataSelecionada)
-      .then(setAgendamentos)
-      .catch(err => setErro(err.message || 'Erro ao carregar agenda.'))
-      .finally(() => setCarregando(false));
+  // `silencioso`: atualização automática — sem "Carregando..." e sem
+  // trocar a lista por uma resposta de outro dia que chegou atrasada.
+  const diaAtual = React.useRef(dataSelecionada);
+  diaAtual.current = dataSelecionada;
+  const carregar = React.useCallback(({ silencioso = false } = {}) => {
+    if (!silencioso) setCarregando(true);
+    const dia = dataSelecionada;
+    agendamentosService.listarPorData(dia)
+      .then(lista => { if (diaAtual.current === dia) { setAgendamentos(lista); setErro(''); } })
+      .catch(err => { if (!silencioso) setErro(err.message || 'Erro ao carregar agenda.'); })
+      .finally(() => { if (!silencioso) setCarregando(false); });
   }, [dataSelecionada]);
 
   React.useEffect(() => { carregar(); }, [carregar]);
+  useAtualizacaoAutomatica(React.useCallback(() => carregar({ silencioso: true }), [carregar]));
 
   React.useEffect(() => {
     usuariosService.listar().then(setUsuarios).catch(() => toast.error('Não foi possível carregar os profissionais. Recarregue a página para tentar novamente.'));

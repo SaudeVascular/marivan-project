@@ -59,3 +59,31 @@ test('Recepção recebe o particular com 10% de desconto; o repasse sai do que e
   expect(sql(`SELECT status || ' ' || valor || ' ' || desconto || ' ' || forma_pagamento || ' ' || valor_repasse FROM public.cobrancas WHERE paciente_id = '${b}'`))
     .toBe('Pago 300.00 30.00 PIX 162.00');
 });
+
+test('a médica assina e a tela da Recepção, aberta, passa a mostrar Realizado sozinha', async ({ page, browser }) => {
+  const b = idPaciente('E2E Paciente B');
+  limparAtendimentos(b);
+  sql(`INSERT INTO public.agendamentos (paciente_id, medico_id, data, hora, procedimento_id, status)
+       SELECT '${b}', u.id, (now() AT TIME ZONE 'America/Sao_Paulo')::date, '06:45', p.id, 'Agendado'
+         FROM auth.users u, public.procedimentos p WHERE u.email = 'e2e-medico@example.invalid' AND p.nome = 'E2E Consulta'`);
+  sql(`UPDATE public.agendamentos SET status = 'Aguardando' WHERE paciente_id = '${b}'`);
+
+  await entrar(page, 'recepcao');
+  await page.goto('/recepcao');
+  const linha = page.getByText(/06:45/).locator('xpath=ancestor::div[contains(@style,"border-bottom")][1]');
+  await expect(linha.getByText('Aguardando', { exact: true })).toBeVisible();
+
+  // Outra janela: a médica atende e assina.
+  const janelaMedica = await browser.newContext({ timezoneId: 'America/Sao_Paulo' });
+  const medica = await janelaMedica.newPage();
+  await entrar(medica, 'medico');
+  await medica.goto('/prontuario/' + b);
+  await medica.getByPlaceholder(/História clínica/).fill('Consulta assinada com a Recepção aberta.');
+  await medica.getByRole('button', { name: /Finalizar e Assinar/ }).click();
+  await expect.poll(() => sql(`SELECT status FROM public.agendamentos WHERE paciente_id = '${b}'`), { timeout: 15000 }).toBe('Realizado');
+  await janelaMedica.close();
+
+  // A Recepção volta para a própria janela: a tela se atualiza sozinha.
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(linha.getByText('Realizado', { exact: true })).toBeVisible();
+});

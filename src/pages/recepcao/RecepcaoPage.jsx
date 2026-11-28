@@ -4,6 +4,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { FUNCOES_CLINICAS } from '../../constants/roles';
 import { Header } from '../../components/common/Layout';
 import { useToast } from '../../components/common/Toast';
+import { useAtualizacaoAutomatica } from '../../hooks/useAtualizacaoAutomatica';
 import { agendamentosService } from '../../services/agendamentos.service';
 import { cobrancasService } from '../../services/cobrancas.service';
 import { formatarMoeda } from '../../utils/formatters';
@@ -40,16 +41,20 @@ export function RecepcaoPage({ pacientes }) {
   const [erroPagamentos, setErroPagamentos] = React.useState(false);
   const [recebendo, setRecebendo] = React.useState(null); // { id, desconto, tipoDesconto, forma }
 
-  const carregar = React.useCallback(() => {
-    setCarregando(true);
-    agendamentosService.listarPorData(dataSelecionada)
-      .then(setAgendamentos)
-      .catch(err => setErro(err.message || 'Erro ao carregar agenda.'))
-      .finally(() => setCarregando(false));
-    setErroPagamentos(false);
-    cobrancasService.pagamentosDoDia(dataSelecionada)
-      .then(lista => setPagamentos(Object.fromEntries(lista.map(p => [p.agendamentoId, p]))))
-      .catch(() => { setPagamentos({}); setErroPagamentos(true); });
+  // `silencioso`: atualização automática — sem "Carregando..." e sem
+  // trocar a lista por uma resposta de outro dia que chegou atrasada.
+  const diaAtual = React.useRef(dataSelecionada);
+  diaAtual.current = dataSelecionada;
+  const carregar = React.useCallback(({ silencioso = false } = {}) => {
+    if (!silencioso) setCarregando(true);
+    const dia = dataSelecionada;
+    agendamentosService.listarPorData(dia)
+      .then(lista => { if (diaAtual.current === dia) { setAgendamentos(lista); setErro(''); } })
+      .catch(err => { if (!silencioso) setErro(err.message || 'Erro ao carregar agenda.'); })
+      .finally(() => { if (!silencioso) setCarregando(false); });
+    cobrancasService.pagamentosDoDia(dia)
+      .then(lista => { if (diaAtual.current === dia) { setPagamentos(Object.fromEntries(lista.map(p => [p.agendamentoId, p]))); setErroPagamentos(false); } })
+      .catch(() => { if (!silencioso) { setPagamentos({}); setErroPagamentos(true); } });
   }, [dataSelecionada]);
 
   // Particular: sem convênio, ou o convênio "Particular". Convênio quem
@@ -75,6 +80,7 @@ export function RecepcaoPage({ pacientes }) {
   };
 
   React.useEffect(() => { carregar(); }, [carregar]);
+  useAtualizacaoAutomatica(React.useCallback(() => carregar({ silencioso: true }), [carregar]));
 
   React.useEffect(() => {
     usuariosService.listar().then(setUsuarios).catch(() => toast.error('Não foi possível carregar os profissionais. Recarregue a página para tentar novamente.'));
