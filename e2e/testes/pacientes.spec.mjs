@@ -4,6 +4,8 @@ import { entrar, idPaciente, sql } from '../apoio.mjs';
 test('receita: trocar de paciente com a tela aberta não leva os medicamentos nem o "salvo"', async ({ page }) => {
   const a = idPaciente('E2E Paciente A');
   const b = idPaciente('E2E Paciente B');
+  const registrosDeB = () => sql(`SELECT count(*) FROM public.consultas WHERE paciente_id = '${b}'`);
+  const antes = registrosDeB(); // outros testes podem ter atendido B
   await entrar(page);
   await page.goto('/receituario/' + a);
   await page.getByPlaceholder('Nome do medicamento *').fill('Remédio só de A');
@@ -13,7 +15,7 @@ test('receita: trocar de paciente com a tela aberta não leva os medicamentos ne
   await page.evaluate(rota => { history.pushState({}, '', rota); dispatchEvent(new PopStateEvent('popstate')); }, '/receituario/' + b);
   await expect(page.getByPlaceholder('Nome do medicamento *')).toHaveValue('');
   await expect(page.getByText('✓ Salvo no histórico!')).toHaveCount(0);
-  expect(sql(`SELECT count(*) FROM public.consultas WHERE paciente_id = '${b}'`)).toBe('0');
+  expect(registrosDeB()).toBe(antes); // nada foi gravado para B
 });
 
 test('duas abas no mesmo cadastro: a segunda gravação avisa do conflito e não sobrescreve', async ({ page, context }) => {
