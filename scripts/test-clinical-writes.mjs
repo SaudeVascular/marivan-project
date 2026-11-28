@@ -83,6 +83,8 @@ await executar(await readFile(new URL('../supabase/tests/convites_pendentes.sql'
 console.log('OK: convites pendentes só para Administrador.');
 await executar(await readFile(new URL('../supabase/tests/antecedentes_auditados.sql', import.meta.url), 'utf8'));
 console.log('OK: antecedentes só com registro de acesso.');
+await executar(await readFile(new URL('../supabase/tests/horarios_atendimento.sql', import.meta.url), 'utf8'));
+console.log('OK: horário de atendimento por profissional.');
 try {
   await executar(`BEGIN;
     INSERT INTO auth.users(id, email) VALUES (${quote(autor)}, ${quote(`estabilidade-${autor}@example.invalid`)});

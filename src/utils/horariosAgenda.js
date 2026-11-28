@@ -16,17 +16,23 @@ export const paraHora = (min) => `${String(Math.floor(min / 60)).padStart(2, '0'
 // agendamentos: [{ hora, duracaoMin, ... }] do profissional no dia (já sem
 // cancelados/faltas). agoraMin: minutos de agora, para marcar o passado
 // quando o dia é hoje (null para outros dias).
-export function montarHorarios(agendamentos, { duracao = 30, inicio = JANELA_PADRAO.inicio, fim = JANELA_PADRAO.fim, agoraMin = null } = {}) {
+// periodos: [{ inicio, fim }] de atendimento do profissional naquele dia
+// da semana (migração 58). Sem cadastro (undefined), a janela padrão; lista
+// vazia = não atende neste dia.
+export function montarHorarios(agendamentos, { duracao = 30, periodos, inicio = JANELA_PADRAO.inicio, fim = JANELA_PADRAO.fim, agoraMin = null } = {}) {
   const passo = Number(duracao) || 30;
+  const janelas = (periodos ?? [{ inicio, fim }]).map(p => ({ de: paraMinutos(p.inicio), ate: paraMinutos(p.fim) }));
   const ocupacoes = agendamentos.map(a => ({ a, de: paraMinutos(a.hora), ate: paraMinutos(a.hora) + (Number(a.duracaoMin) || 30) }));
   const horarios = [];
-  for (let t = paraMinutos(inicio); t + passo <= paraMinutos(fim); t += passo) {
-    const ocupante = ocupacoes.find(o => o.de < t + passo && t < o.ate)?.a || null;
-    horarios.push({ hora: paraHora(t), livre: !ocupante && (agoraMin == null || t >= agoraMin), passado: agoraMin != null && t < agoraMin, ocupante });
+  for (const j of janelas) {
+    for (let t = j.de; t + passo <= j.ate; t += passo) {
+      const ocupante = ocupacoes.find(o => o.de < t + passo && t < o.ate)?.a || null;
+      horarios.push({ hora: paraHora(t), livre: !ocupante && (agoraMin == null || t >= agoraMin), passado: agoraMin != null && t < agoraMin, ocupante });
+    }
   }
-  // Agendamentos fora da janela padrão também aparecem (ocupados).
+  // Agendamentos fora do horário de atendimento também aparecem (ocupados).
   for (const o of ocupacoes) {
-    if (o.de < paraMinutos(inicio) || o.de >= paraMinutos(fim)) horarios.push({ hora: paraHora(o.de), livre: false, passado: false, ocupante: o.a });
+    if (!janelas.some(j => o.de >= j.de && o.de < j.ate)) horarios.push({ hora: paraHora(o.de), livre: false, passado: false, ocupante: o.a });
   }
   return horarios.sort((x, y) => paraMinutos(x.hora) - paraMinutos(y.hora));
 }

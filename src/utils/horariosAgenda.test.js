@@ -29,3 +29,10 @@ test('conflito com o horário digitado', () => {
   expect(conflito([ag('09:00', 30, 'Ana')], '09:30', 30)).toBeNull();
   expect(conflito([], '09:30', 30)).toBeNull();
 });
+
+test('com horário de atendimento: só os períodos do dia, almoço fora; dia sem período não tem vaga', () => {
+  const h = montarHorarios([ag('12:30')], { duracao: 60, periodos: [{ inicio: '08:00', fim: '12:00' }, { inicio: '14:00', fim: '16:00' }] });
+  expect(h.map(x => x.hora)).toEqual(['08:00', '09:00', '10:00', '11:00', '12:30', '14:00', '15:00']);
+  expect(h.find(x => x.hora === '12:30')).toMatchObject({ livre: false }); // encaixe no almoço aparece ocupado
+  expect(montarHorarios([], { periodos: [] })).toEqual([]);
+});

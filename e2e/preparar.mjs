@@ -54,6 +54,7 @@ export default async function preparar() {
     DELETE FROM public.medicamentos_receita WHERE consulta_id IN (SELECT c.id FROM public.consultas c JOIN public.pacientes p ON p.id = c.paciente_id WHERE p.nome LIKE 'E2E %');
     DELETE FROM public.consultas WHERE paciente_id IN (SELECT id FROM public.pacientes WHERE nome ILIKE 'E2E %');
     DELETE FROM public.pacientes WHERE nome ILIKE 'E2E %';
+    DELETE FROM public.horarios_atendimento WHERE profissional_id IN (SELECT id FROM auth.users WHERE email LIKE 'e2e-%@example.invalid');
     DELETE FROM public.convenio_valores WHERE procedimento_id IN (SELECT id FROM public.procedimentos WHERE nome ILIKE 'E2E %');
     DELETE FROM public.procedimentos WHERE nome ILIKE 'E2E %';
     DELETE FROM public.convenios WHERE nome ILIKE 'E2E %';

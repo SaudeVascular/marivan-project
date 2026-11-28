@@ -119,3 +119,30 @@ test('Recepção vê a agenda do profissional ao marcar: ocupados, livres, cliqu
   await page.getByRole('button', { name: '✓ Agendar' }).click();
   await expect.poll(() => sql(`SELECT data::text || ' ' || left(hora, 5) FROM public.agendamentos WHERE paciente_id = '${b}'`)).toBe(`${amanha} 09:30`);
 });
+
+test('com horário de atendimento cadastrado, a agenda mostra só os períodos do dia e os dias em que não atende', async ({ page }) => {
+  limparAtendimentos(idPaciente('E2E Paciente A'));
+  limparAtendimentos(idPaciente('E2E Paciente B'));
+  const amanha = sql(`SELECT ((now() AT TIME ZONE 'America/Sao_Paulo')::date + 1)::text`);
+  const diaSemana = Number(sql(`SELECT extract(dow FROM DATE '${amanha}')::int`));
+  const medica = "(SELECT id FROM auth.users WHERE email = 'e2e-medico@example.invalid')";
+  sql(`DELETE FROM public.horarios_atendimento WHERE profissional_id = ${medica};
+       INSERT INTO public.horarios_atendimento (profissional_id, dia_semana, inicio, fim) VALUES
+         (${medica}, ${diaSemana}, '08:00', '10:00'), (${medica}, ${diaSemana}, '14:00', '15:00')`);
+  try {
+    await entrar(page, 'recepcao');
+    await page.goto('/recepcao');
+    await page.getByRole('button', { name: '+ Novo agendamento' }).click();
+    await page.getByLabel('Profissional').selectOption({ label: 'Médica E2E (Médico)' });
+    const agenda = page.getByRole('region', { name: /Agenda de Médica E2E/ });
+    const dia = `${amanha.slice(8, 10)}/${amanha.slice(5, 7)}`;
+    await agenda.getByRole('button', { name: new RegExp(dia) }).click();
+    await expect(agenda.getByRole('button', { name: new RegExp(dia) })).toContainText('6 livres');
+    await expect(agenda.getByRole('button', { name: '08:00', exact: true })).toBeVisible();
+    await expect(agenda.getByRole('button', { name: '14:30', exact: true })).toBeVisible();
+    await expect(agenda.getByRole('button', { name: '12:00', exact: true })).toHaveCount(0); // almoço fora
+    await expect(agenda.getByText(/não atende/).first()).toBeVisible(); // os outros dias
+  } finally {
+    sql(`DELETE FROM public.horarios_atendimento WHERE profissional_id = ${medica}`);
+  }
+});

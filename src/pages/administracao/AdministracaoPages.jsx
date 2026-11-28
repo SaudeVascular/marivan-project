@@ -12,6 +12,8 @@ import { configuracoesService } from '../../services/configuracoes.service';
 import { filiaisService } from '../../services/filiais.service';
 import { examesService } from '../../services/exames.service';
 import { repasseService } from '../../services/repasse.service';
+import { horariosService, resumoHorarios } from '../../services/horarios.service';
+import { EditorHorarios, problemaHorarios, chaveHorarios } from './EditorHorarios';
 import { pontuarCorrespondencia } from '../../utils/buscaExames';
 import { comTimeout } from '../../utils/comTimeout';
 import { formatarCPF, formatarCNPJ } from '../../utils/mascaras';
@@ -152,6 +154,9 @@ export function UsuariosPage() {
   const [erroRepasses, setErroRepasses] = React.useState(false);
   // Convidados que ainda não ativaram a conta (migração 56).
   const [pendentes, setPendentes] = React.useState(new Set());
+  // Horário de atendimento de cada profissional (migração 58).
+  const [horarios, setHorarios] = React.useState({});
+  const [erroHorarios, setErroHorarios] = React.useState(false);
   const [reenviandoId, setReenviandoId] = React.useState(null);
 
   React.useEffect(() => {
@@ -165,6 +170,13 @@ export function UsuariosPage() {
     usuariosService.convitesPendentes()
       .then(ids => setPendentes(new Set(ids)))
       .catch(() => setPendentes(new Set()));
+    horariosService.listar()
+      .then(lista => {
+        const porProfissional = {};
+        for (const h of lista) (porProfissional[h.profissionalId] ||= []).push(h);
+        setHorarios(porProfissional);
+      })
+      .catch(() => setErroHorarios(true));
   }, [toast]);
 
   const reenviarConvite = async (u) => {
@@ -199,7 +211,12 @@ export function UsuariosPage() {
 
   const salvarEdicao = async () => {
     if (!editando?.nome.trim()) return;
-    const { repasse, ...dados } = editando;
+    const { repasse, horarios: novosHorarios, ...dados } = editando;
+    const horariosMudaram = novosHorarios && chaveHorarios(novosHorarios) !== chaveHorarios(horarios[editando.id] || []);
+    if (horariosMudaram) {
+      const problema = problemaHorarios(novosHorarios);
+      if (problema) { toast.warning(problema); return; }
+    }
     const repasseMudou = repasse && ['consulta', 'exame', 'procedimento'].some(k => Number(repasse[k]) !== (repasses[editando.id] || REPASSE_VAZIO)[k]);
     if (repasse && ['consulta', 'exame', 'procedimento'].some(k => repasse[k] === '' || !(Number(repasse[k]) >= 0 && Number(repasse[k]) <= 100))) {
       toast.warning('Os percentuais de repasse vão de 0 a 100.');
@@ -212,6 +229,10 @@ export function UsuariosPage() {
       if (repasseMudou) {
         const salvo = await comTimeout(repasseService.salvar(editando.id, repasse));
         setRepasses(prev => ({ ...prev, [editando.id]: salvo }));
+      }
+      if (horariosMudaram) {
+        await comTimeout(horariosService.definir(editando.id, novosHorarios));
+        setHorarios(prev => ({ ...prev, [editando.id]: novosHorarios.map(h => ({ ...h, profissionalId: editando.id })) }));
       }
       setEditando(null);
     } catch (err) {
@@ -374,6 +395,11 @@ export function UsuariosPage() {
                           Repasse: {erroRepasses ? 'não foi possível carregar' : textoRepasse(repasses[u.id])}
                         </div>
                       )}
+                      {ehProfissional(u) && (
+                        <div style={{ fontSize: '15px', color: '#6b7280' }}>
+                          Atende: {erroHorarios ? 'não foi possível carregar' : (resumoHorarios(horarios[u.id]) || 'horário não cadastrado')}
+                        </div>
+                      )}
                       {u.funcao === 'Administrador' && u.id !== user?.id && (
                         <div style={{ marginTop: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <label style={{ fontSize: '15px', color: '#6b7280' }}>Papel clínico adicional:</label>
@@ -398,7 +424,7 @@ export function UsuariosPage() {
                           {reenviandoId === u.id ? 'Enviando...' : '✉ Reenviar convite'}
                         </button>
                       )}
-                      <button onClick={() => setEditando({ id: u.id, nome: u.nome, funcao: u.funcao, crm: u.crm || '', uf: u.uf || '', sexo: u.sexo || '', nascimento: u.nascimento || '', cpf: u.cpf || '', especialidade: u.especialidade || '', area_atuacao: u.area_atuacao || '', cbo: u.cbo || '', rqe: u.rqe || '', repasse: ehProfissional(u) ? (({ consulta, exame, procedimento }) => ({ consulta, exame, procedimento }))(repasses[u.id] || REPASSE_VAZIO) : null })} style={{ padding: '6px 12px', fontSize: '16px', backgroundColor: '#f0f9ff', color: '#0369a1', border: '1px solid #bae6fd', borderRadius: '4px', cursor: 'pointer', fontWeight: '500' }}>
+                      <button onClick={() => setEditando({ id: u.id, nome: u.nome, funcao: u.funcao, crm: u.crm || '', uf: u.uf || '', sexo: u.sexo || '', nascimento: u.nascimento || '', cpf: u.cpf || '', especialidade: u.especialidade || '', area_atuacao: u.area_atuacao || '', cbo: u.cbo || '', rqe: u.rqe || '', repasse: ehProfissional(u) ? (({ consulta, exame, procedimento }) => ({ consulta, exame, procedimento }))(repasses[u.id] || REPASSE_VAZIO) : null, horarios: ehProfissional(u) && !erroHorarios ? (horarios[u.id] || []).map(({ diaSemana, inicio, fim }) => ({ diaSemana, inicio, fim })) : null })} style={{ padding: '6px 12px', fontSize: '16px', backgroundColor: '#f0f9ff', color: '#0369a1', border: '1px solid #bae6fd', borderRadius: '4px', cursor: 'pointer', fontWeight: '500' }}>
                         ✎ Editar
                       </button>
                       <button
@@ -476,6 +502,16 @@ export function UsuariosPage() {
                         <input value={editando.cbo || ''} onChange={e => setEditando({ ...editando, cbo: e.target.value.replace(/\D/g, '').slice(0, 6) })} placeholder="Ex: 225125 — sai na guia SP/SADT" inputMode="numeric" style={{ width: '100%', padding: '7px', fontSize: '16px' }} />
                       </div>
                     </div>
+                    {editando.horarios && (
+                      <fieldset style={{ border: '1px solid #bae6fd', borderRadius: '6px', padding: '8px 12px', marginBottom: '10px' }}>
+                        <legend style={{ fontSize: '16px', fontWeight: 'bold' }}>Horário de atendimento</legend>
+                        <EditorHorarios periodos={editando.horarios} onChange={hs => setEditando({ ...editando, horarios: hs })} />
+                        <p style={{ fontSize: '14px', color: '#6b7280', margin: '6px 0 0' }}>
+                          A agenda de vagas do agendamento usa estes períodos. Manhã e tarde em períodos separados deixam o almoço de fora.
+                          Sem nenhum período, a agenda considera 7h às 19h todos os dias.
+                        </p>
+                      </fieldset>
+                    )}
                     {editando.repasse && (
                       <fieldset style={{ border: '1px solid #bae6fd', borderRadius: '6px', padding: '8px 12px', marginBottom: '10px' }}>
                         <legend style={{ fontSize: '16px', fontWeight: 'bold' }}>Repasse ao profissional (% sobre o valor de cada atendimento)</legend>

@@ -89,6 +89,12 @@ BEGIN
      OR position('leitura_clinica_liberada' IN pg_get_viewdef('public.pacientes_view'::regclass)) = 0 THEN
     RAISE EXCEPTION 'P0 inseguro: antecedentes legíveis sem registro de acesso (aplique a migração 57)';
   END IF;
+  IF to_regclass('public.horarios_atendimento') IS NULL
+     OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.horarios_atendimento'::regclass)
+     OR has_table_privilege('anon', 'public.horarios_atendimento', 'SELECT')
+     OR has_function_privilege('anon', 'public.definir_horarios_atendimento(uuid,jsonb)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'P0 inseguro: horário de atendimento ausente ou aberto a anon (aplique a migração 58)';
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_validar_agendamento' AND tgrelid = 'public.agendamentos'::regclass)
      OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_validar_cobranca' AND tgrelid = 'public.cobrancas'::regclass)
      OR NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'pacientes_operacao_id_key') THEN

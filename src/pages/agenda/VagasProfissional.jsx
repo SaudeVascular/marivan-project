@@ -1,5 +1,6 @@
 import React from 'react';
 import { agendamentosService } from '../../services/agendamentos.service';
+import { horariosService, resumoHorarios } from '../../services/horarios.service';
 import { usePacientesPorIds } from '../../hooks/usePacientesCache';
 import { useAtualizacaoAutomatica } from '../../hooks/useAtualizacaoAutomatica';
 import { dataLocalISO } from '../../utils/formatters';
@@ -18,6 +19,8 @@ export function VagasProfissional({ medicoId, nomeProfissional, data, duracao, h
   const [inicio, setInicio] = React.useState(data || hoje);
   const [agendamentos, setAgendamentos] = React.useState([]);
   const [estado, setEstado] = React.useState('carregando');
+  // Horário de atendimento cadastrado (migração 58); vazio = janela padrão.
+  const [periodos, setPeriodos] = React.useState([]);
   const fim = somarDias(inicio, 6);
 
   // Dia escolhido fora da faixa: a faixa passa a começar nele.
@@ -28,8 +31,8 @@ export function VagasProfissional({ medicoId, nomeProfissional, data, duracao, h
   const carregar = React.useCallback(({ silencioso = false } = {}) => {
     if (!medicoId) return;
     if (!silencioso) setEstado('carregando');
-    agendamentosService.listarDoProfissional(medicoId, inicio, fim)
-      .then(lista => { setAgendamentos(lista); setEstado('pronto'); })
+    Promise.all([agendamentosService.listarDoProfissional(medicoId, inicio, fim), horariosService.listar(medicoId)])
+      .then(([lista, horarios]) => { setAgendamentos(lista); setPeriodos(horarios); setEstado('pronto'); })
       .catch(() => { if (!silencioso) setEstado('erro'); });
   }, [medicoId, inicio, fim]);
   React.useEffect(() => { carregar(); }, [carregar]);
@@ -39,8 +42,10 @@ export function VagasProfissional({ medicoId, nomeProfissional, data, duracao, h
   const nomePaciente = (id) => (pacientes.find(p => p.id === id)?.nome || 'Paciente').split(' ')[0];
 
   const dias = Array.from({ length: 7 }, (_, i) => somarDias(inicio, i));
+  const temHorario = periodos.length > 0;
+  const periodosDe = (dia) => (temHorario ? periodos.filter(p => p.diaSemana === new Date(dia + 'T12:00:00').getDay()) : undefined);
   const horariosDe = (dia) => montarHorarios(agendamentos.filter(a => a.data === dia), {
-    duracao, agoraMin: dia === hoje ? agoraEmMinutos() : (dia < hoje ? 24 * 60 : null),
+    duracao, periodos: periodosDe(dia), agoraMin: dia === hoje ? agoraEmMinutos() : (dia < hoje ? 24 * 60 : null),
   });
   const horarios = data ? horariosDe(data) : [];
 
@@ -57,7 +62,9 @@ export function VagasProfissional({ medicoId, nomeProfissional, data, duracao, h
               style={{ padding: '4px 8px', borderRadius: '6px', cursor: 'pointer', fontSize: '15px', lineHeight: 1.2,
                 border: escolhido ? '2px solid #0369a1' : '1px solid #d1d5db', backgroundColor: escolhido ? '#e0f2fe' : 'white', opacity: dia < hoje ? 0.5 : 1 }}>
               <div style={{ fontWeight: 'bold' }}>{rotuloDia(dia)}</div>
-              <div style={{ fontSize: '13px', color: livres ? '#166534' : '#991b1b' }}>{livres == null ? '…' : `${livres} livre${livres === 1 ? '' : 's'}`}</div>
+              <div style={{ fontSize: '13px', color: livres ? '#166534' : '#991b1b' }}>
+                {livres == null ? '…' : (temHorario && periodosDe(dia).length === 0 ? 'não atende' : `${livres} livre${livres === 1 ? '' : 's'}`)}
+              </div>
             </button>
           );
         })}
@@ -70,6 +77,9 @@ export function VagasProfissional({ medicoId, nomeProfissional, data, duracao, h
         <p style={{ margin: 0, color: '#6b7280' }}>Carregando a agenda...</p>
       ) : (
         <>
+          {temHorario && data && periodosDe(data).length === 0 && (
+            <p style={{ margin: '0 0 6px', color: '#991b1b' }}>{nomeProfissional} não atende neste dia da semana.</p>
+          )}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
             {horarios.map(h => {
               const escolhido = hora && hora.slice(0, 5) === h.hora;
@@ -93,7 +103,10 @@ export function VagasProfissional({ medicoId, nomeProfissional, data, duracao, h
             })}
           </div>
           <p style={{ fontSize: '13px', color: '#6b7280', margin: '6px 0 0' }}>
-            Verde = livre (clique para marcar) · cinza = ocupado. Horário considerado: {JANELA_PADRAO.inicio.slice(0, 2)}h às {JANELA_PADRAO.fim.slice(0, 2)}h, em intervalos da duração escolhida.
+            Verde = livre (clique para marcar) · cinza = ocupado.{' '}
+            {temHorario
+              ? <>Atende: {resumoHorarios(periodos)}.</>
+              : <>Horário de atendimento não cadastrado — considerando {JANELA_PADRAO.inicio.slice(0, 2)}h às {JANELA_PADRAO.fim.slice(0, 2)}h todos os dias (cadastre em Administração → Usuários).</>}
           </p>
         </>
       )}
