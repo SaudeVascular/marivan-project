@@ -87,3 +87,35 @@ test('a médica assina e a tela da Recepção, aberta, passa a mostrar Realizado
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(linha.getByText('Realizado', { exact: true })).toBeVisible();
 });
+
+test('Recepção vê a agenda do profissional ao marcar: ocupados, livres, clique para marcar e aviso de conflito', async ({ page }) => {
+  const a = idPaciente('E2E Paciente A');
+  const b = idPaciente('E2E Paciente B');
+  limparAtendimentos(a);
+  limparAtendimentos(b);
+  const amanha = sql(`SELECT ((now() AT TIME ZONE 'America/Sao_Paulo')::date + 1)::text`);
+  sql(`INSERT INTO public.agendamentos (paciente_id, medico_id, data, hora, duracao_min)
+       SELECT '${a}', u.id, DATE '${amanha}', '09:00', 30 FROM auth.users u WHERE u.email = 'e2e-medico@example.invalid'`);
+
+  await entrar(page, 'recepcao');
+  await page.goto('/recepcao');
+  await page.getByRole('button', { name: '+ Novo agendamento' }).click();
+  await page.getByPlaceholder(/Buscar paciente já cadastrado/).fill('E2E Paciente B');
+  await page.getByText(/E2E Paciente B/i).last().click();
+  await page.getByLabel('Profissional').selectOption({ label: 'Médica E2E (Médico)' });
+  const agenda = page.getByRole('region', { name: /Agenda de Médica E2E/ });
+  const dia = `${amanha.slice(8, 10)}/${amanha.slice(5, 7)}`;
+  await agenda.getByRole('button', { name: new RegExp(dia) }).click();
+  await expect(agenda.getByText(/09:00 · ocupado/)).toBeVisible();
+  await expect(agenda.getByRole('button', { name: new RegExp(dia) })).toContainText('23 livres');
+
+  // Hora digitada em cima de um ocupado: aviso.
+  await page.locator('input[type=time]').fill('09:15');
+  await expect(page.getByText(/coincide com outro agendamento/)).toBeVisible();
+  // Clique num livre: preenche o horário e o aviso some.
+  await agenda.getByRole('button', { name: '09:30', exact: true }).click();
+  await expect(page.locator('input[type=time]')).toHaveValue('09:30');
+  await expect(page.getByText(/coincide com outro agendamento/)).toHaveCount(0);
+  await page.getByRole('button', { name: '✓ Agendar' }).click();
+  await expect.poll(() => sql(`SELECT data::text || ' ' || left(hora, 5) FROM public.agendamentos WHERE paciente_id = '${b}'`)).toBe(`${amanha} 09:30`);
+});

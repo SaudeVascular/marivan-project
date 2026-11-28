@@ -49,6 +49,22 @@ export const agendamentosService = {
     return (rows || []).map(fromDb);
   },
 
+  // Agenda de um profissional num período (vagas no formulário de
+  // agendamento). Cancelados e faltas não ocupam horário.
+  async listarDoProfissional(medicoId, de, ate) {
+    const { data: rows, error } = await supabase
+      .from('agendamentos')
+      .select(CAMPOS)
+      .eq('medico_id', medicoId)
+      .gte('data', de)
+      .lte('data', ate)
+      .not('status', 'in', '("Cancelado","Faltou")')
+      .order('data')
+      .order('hora');
+    if (error) throw error;
+    return (rows || []).map(fromDb);
+  },
+
   // Idempotente (migração 47): repetir não cria outro agendamento.
   async criar({ pacienteId, medicoId, data, hora, duracaoMin, observacoes, procedimentoId, convenioId }, userId) {
     const dados = {

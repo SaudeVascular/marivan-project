@@ -11,6 +11,8 @@ import { usuariosService } from '../../services/usuarios.service';
 import { comTimeout } from '../../utils/comTimeout';
 import { useBuscaPacientes, usePacientesPorIds } from '../../hooks/usePacientesCache';
 import { SeletorProcedimento, useCatalogo, useConvenios } from './SeletorProcedimento';
+import { VagasProfissional } from './VagasProfissional';
+import { conflito } from '../../utils/horariosAgenda';
 
 export const STATUS_CORES = {
   'Agendado': '#3b82f6',
@@ -51,6 +53,17 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, user
   const { itens: pacientesFiltrados } = useBuscaPacientes(busca, { limite: 8 });
 
   const pacienteSelecionado = pacientes.find(p => p.id === pacienteId);
+
+  // Agendamentos do profissional no dia, para avisar de horário em conflito
+  // quando a hora é digitada à mão (a grade de vagas já evita isso).
+  const [doDia, setDoDia] = React.useState([]);
+  React.useEffect(() => {
+    if (!medicoId || !data) { setDoDia([]); return undefined; }
+    let ativo = true;
+    agendamentosService.listarDoProfissional(medicoId, data, data).then(l => { if (ativo) setDoDia(l); }).catch(() => {});
+    return () => { ativo = false; };
+  }, [medicoId, data]);
+  const conflitoHorario = conflito(doDia, hora, duracaoMin);
 
   const salvar = async (e) => {
     e.preventDefault();
@@ -111,6 +124,23 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, user
           )}
         </div>
 
+        <div style={{ marginBottom: '12px' }}>
+          <label htmlFor="agendamento-profissional" style={{ fontSize: '16px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Profissional</label>
+          <select id="agendamento-profissional" value={medicoId} onChange={e => setMedicoId(e.target.value)} style={{ width: '100%', padding: '8px' }}>
+            <option value="">Não definido</option>
+            {profissionais.map(p => (
+              <option key={p.id} value={p.id}>{p.nome} ({p.funcao})</option>
+            ))}
+          </select>
+          {!medicoId && <div style={{ fontSize: '14px', color: '#6b7280', marginTop: '2px' }}>Escolha o profissional para ver os horários livres na agenda dele.</div>}
+        </div>
+
+        {medicoId && (
+          <VagasProfissional medicoId={medicoId} nomeProfissional={profissionais.find(p => p.id === medicoId)?.nome || 'profissional'}
+            data={data} duracao={Number(duracaoMin)} hora={hora} pacientes={pacientes}
+            onEscolherData={setData} onEscolherHora={setHora} />
+        )}
+
         <div className="form-grid-3col" style={{ marginBottom: '12px' }}>
           <div>
             <label style={{ fontSize: '16px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Data *</label>
@@ -130,16 +160,11 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, user
             </select>
           </div>
         </div>
-
-        <div style={{ marginBottom: '12px' }}>
-          <label style={{ fontSize: '16px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Profissional</label>
-          <select value={medicoId} onChange={e => setMedicoId(e.target.value)} style={{ width: '100%', padding: '8px' }}>
-            <option value="">Não definido</option>
-            {profissionais.map(p => (
-              <option key={p.id} value={p.id}>{p.nome} ({p.funcao})</option>
-            ))}
-          </select>
-        </div>
+        {conflitoHorario && (
+          <p role="alert" style={{ color: '#92400e', backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: '6px', padding: '6px 10px', marginTop: '-4px' }}>
+            ⚠ Este horário coincide com outro agendamento do profissional ({conflitoHorario.hora.slice(0, 5)}). Escolha um horário livre na agenda acima, ou confirme se é um encaixe.
+          </p>
+        )}
 
         <SeletorProcedimento convenios={convenios} convenioId={cobranca.convenioId} procedimentoId={cobranca.procedimentoId} onChange={setCobranca} />
 
