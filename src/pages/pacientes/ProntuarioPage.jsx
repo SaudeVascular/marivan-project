@@ -113,13 +113,17 @@ function ProntuarioConteudo({ pacientes, setPacientes }) {
   });
   const isDragging = React.useRef(false);
   const splitContainerRef = React.useRef(null);
-  const cabecalhosFixosRef = React.useRef(null);
+  // Ref por callback: a faixa fixa só aparece depois que o paciente
+  // carrega (leitura registrada, migração 57); medir só na primeira
+  // renderização deixava o espaço reservado com altura 0 e a faixa
+  // cobrindo o começo do atendimento.
+  const [cabecalhosFixos, setCabecalhosFixos] = React.useState(null);
   const [alturaCabecalhosFixos, setAlturaCabecalhosFixos] = React.useState(0);
   const [rascunhoRestaurado, setRascunhoRestaurado] = React.useState(false);
   const [dadosClinicosAbertos, setDadosClinicosAbertos] = React.useState(true);
 
   React.useLayoutEffect(() => {
-    const elemento = cabecalhosFixosRef.current;
+    const elemento = cabecalhosFixos;
     if (!elemento) return undefined;
 
     const medir = () => setAlturaCabecalhosFixos(Math.ceil(elemento.getBoundingClientRect().height));
@@ -133,7 +137,7 @@ function ProntuarioConteudo({ pacientes, setPacientes }) {
       observer?.disconnect();
       window.removeEventListener('resize', medir);
     };
-  }, [dadosClinicosAbertos, editandoClinicos, erroClinicos]);
+  }, [cabecalhosFixos]);
 
   React.useEffect(() => {
     usuariosService.listar().then(setUsuarios).catch(() => toast.error('Não foi possível carregar os profissionais. Recarregue a página para tentar novamente.'));
@@ -585,7 +589,7 @@ function ProntuarioConteudo({ pacientes, setPacientes }) {
 
   return (
     <div className="prontuario-page">
-      <div ref={cabecalhosFixosRef} className="prontuario-cabecalhos-fixos">
+      <div ref={setCabecalhosFixos} className="prontuario-cabecalhos-fixos">
         <Header />
         {/* Faixa horizontal fixa: dados do paciente + dados clínicos */}
         <div className="prontuario-topo" style={{ ...painelStyle, padding: '8px 12px', marginTop: '0', boxShadow: '0 2px 8px rgba(0,0,0,0.10)' }}>
