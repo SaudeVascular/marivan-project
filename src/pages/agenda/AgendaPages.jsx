@@ -124,15 +124,26 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, user
           )}
         </div>
 
-        <div style={{ marginBottom: '12px' }}>
-          <label htmlFor="agendamento-profissional" style={{ fontSize: '16px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Profissional</label>
-          <select id="agendamento-profissional" value={medicoId} onChange={e => setMedicoId(e.target.value)} style={{ width: '100%', padding: '8px' }}>
-            <option value="">Não definido</option>
-            {profissionais.map(p => (
-              <option key={p.id} value={p.id}>{p.nome} ({p.funcao})</option>
-            ))}
-          </select>
-          {!medicoId && <div style={{ fontSize: '14px', color: '#6b7280', marginTop: '2px' }}>Escolha o profissional para ver os horários livres na agenda dele.</div>}
+        <div className="form-grid-2col">
+          <div>
+            <label htmlFor="agendamento-profissional" style={{ fontSize: '16px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Profissional</label>
+            <select id="agendamento-profissional" value={medicoId} onChange={e => setMedicoId(e.target.value)} style={{ width: '100%', padding: '8px' }}>
+              <option value="">Não definido</option>
+              {profissionais.map(p => (
+                <option key={p.id} value={p.id}>{p.nome} ({p.funcao})</option>
+              ))}
+            </select>
+            {!medicoId && <div style={{ fontSize: '14px', color: '#6b7280', marginTop: '2px' }}>Escolha o profissional para ver os horários livres na agenda dele.</div>}
+          </div>
+          <div>
+            <label htmlFor="agendamento-duracao" style={{ fontSize: '16px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Duração</label>
+            <select id="agendamento-duracao" value={duracaoMin} onChange={e => setDuracaoMin(e.target.value)} style={{ width: '100%', padding: '8px' }}>
+              <option value={15}>15 min</option>
+              <option value={30}>30 min</option>
+              <option value={45}>45 min</option>
+              <option value={60}>60 min</option>
+            </select>
+          </div>
         </div>
 
         {medicoId && (
@@ -141,23 +152,16 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, user
             onEscolherData={setData} onEscolherHora={setHora} />
         )}
 
-        <div className="form-grid-3col" style={{ marginBottom: '12px' }}>
+        {/* Com profissional, data e hora vêm da agenda acima; os campos ficam para encaixe. */}
+        {medicoId && <div style={{ fontSize: '14px', color: '#6b7280', marginBottom: '4px' }}>Ou digite a data e o horário (encaixe):</div>}
+        <div className="form-grid-2col" style={{ gridTemplateColumns: '1fr 1fr' }}>
           <div>
-            <label style={{ fontSize: '16px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Data *</label>
-            <input type="date" required value={data} onChange={e => setData(e.target.value)} style={{ width: '100%', padding: '8px' }} />
+            <label htmlFor="agendamento-data" style={{ fontSize: '16px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Data *</label>
+            <input id="agendamento-data" type="date" required value={data} onChange={e => setData(e.target.value)} style={{ width: '100%', padding: '8px' }} />
           </div>
           <div>
-            <label style={{ fontSize: '16px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Horário *</label>
-            <input type="time" required value={hora} onChange={e => setHora(e.target.value)} style={{ width: '100%', padding: '8px' }} />
-          </div>
-          <div>
-            <label style={{ fontSize: '16px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Duração</label>
-            <select value={duracaoMin} onChange={e => setDuracaoMin(e.target.value)} style={{ width: '100%', padding: '8px' }}>
-              <option value={15}>15 min</option>
-              <option value={30}>30 min</option>
-              <option value={45}>45 min</option>
-              <option value={60}>60 min</option>
-            </select>
+            <label htmlFor="agendamento-hora" style={{ fontSize: '16px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Horário *</label>
+            <input id="agendamento-hora" type="time" required value={hora} onChange={e => setHora(e.target.value)} style={{ width: '100%', padding: '8px' }} />
           </div>
         </div>
         {conflitoHorario && (

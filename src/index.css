@@ -439,6 +439,20 @@ button {
   margin-bottom: 12px;
 }
 
+/* Agendamento: profissional + duração; calendário de vagas + horários do dia */
+.form-grid-2col {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.agenda-vagas {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
 /* Document print preview */
 .doc-preview {
   background-color: white;
@@ -558,7 +572,9 @@ button {
   }
 
   /* Document forms: single column */
-  .form-grid-3col {
+  .form-grid-3col,
+  .form-grid-2col,
+  .agenda-vagas {
     grid-template-columns: 1fr;
   }
 

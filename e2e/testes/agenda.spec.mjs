@@ -141,7 +141,18 @@ test('com horário de atendimento cadastrado, a agenda mostra só os períodos d
     await expect(agenda.getByRole('button', { name: '08:00', exact: true })).toBeVisible();
     await expect(agenda.getByRole('button', { name: '14:30', exact: true })).toBeVisible();
     await expect(agenda.getByRole('button', { name: '12:00', exact: true })).toHaveCount(0); // almoço fora
-    await expect(agenda.getByText(/não atende/).first()).toBeVisible(); // os outros dias
+    await expect(agenda.getByRole('button', { name: /— não atende/ }).first()).toBeVisible(); // os outros dias
+
+    // Próximo horário livre: a partir de hoje, cai amanhã às 08:00; de novo, 08:30.
+    await page.getByLabel('Data *').fill(sql(`SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date::text`));
+    await agenda.getByRole('button', { name: /Próximo horário livre/ }).click();
+    await expect(page.getByLabel('Data *')).toHaveValue(amanha);
+    await expect(page.getByLabel('Horário *')).toHaveValue('08:00');
+    await agenda.getByRole('button', { name: /Próximo horário livre/ }).click();
+    await expect(page.getByLabel('Horário *')).toHaveValue('08:30');
+    // Datas futuras: as setas trocam o mês; o mesmo dia da semana segue com vagas.
+    await agenda.getByRole('button', { name: 'Próximo mês' }).click();
+    await expect(agenda.getByRole('button', { name: /— 6 livres/ }).first()).toBeVisible();
   } finally {
     sql(`DELETE FROM public.horarios_atendimento WHERE profissional_id = ${medica}`);
   }

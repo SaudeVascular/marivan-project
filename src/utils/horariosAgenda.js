@@ -1,7 +1,7 @@
 // Horários livres e ocupados de um profissional num dia.
 //
-// Ainda não há cadastro dos dias e horas de atendimento de cada
-// profissional: a grade usa uma janela padrão (JANELA_PADRAO). Um horário
+// Usa os períodos de atendimento cadastrados (migração 58) ou, sem
+// cadastro, uma janela padrão (JANELA_PADRAO). Um horário
 // está ocupado se qualquer agendamento ativo do profissional se sobrepõe a
 // [início, início + duração).
 
@@ -43,4 +43,34 @@ export function conflito(agendamentos, hora, duracao) {
   const de = paraMinutos(hora);
   const ate = de + (Number(duracao) || 30);
   return agendamentos.find(a => paraMinutos(a.hora) < ate && de < paraMinutos(a.hora) + (Number(a.duracaoMin) || 30)) || null;
+}
+
+// Datas 'YYYY-MM-DD' ao meio-dia local: somar dias não esbarra no horário de verão.
+export const somarDias = (iso, n) => {
+  const d = new Date(iso + 'T12:00:00');
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+export const diaDaSemana = (iso) => new Date(iso + 'T12:00:00').getDay();
+
+// Grade de um dia da agenda do profissional. periodos: todos os do
+// profissional (migração 58); lista vazia = sem cadastro (janela padrão).
+// hoje/agoraMin: o que já passou não é vaga.
+export function horariosDoDia(dia, { agendamentos, periodos = [], duracao, hoje, agoraMin }) {
+  const doDia = periodos.length ? periodos.filter(p => p.diaSemana === diaDaSemana(dia)) : undefined;
+  return montarHorarios(agendamentos.filter(a => a.data === dia), {
+    duracao, periodos: doDia, agoraMin: dia === hoje ? agoraMin : (dia < hoje ? 24 * 60 : null),
+  });
+}
+
+// Primeiro horário livre a partir de `de`, olhando `dias` dias à frente;
+// `depoisDe` (HH:MM): no primeiro dia, só depois deste horário.
+export function proximoLivre(de, dias, opcoes, depoisDe = null) {
+  for (let i = 0; i < dias; i++) {
+    const dia = somarDias(de, i);
+    const minimo = i === 0 && depoisDe ? paraMinutos(depoisDe) : -1;
+    const livre = horariosDoDia(dia, opcoes).find(h => h.livre && paraMinutos(h.hora) > minimo);
+    if (livre) return { data: dia, hora: livre.hora };
+  }
+  return null;
 }
