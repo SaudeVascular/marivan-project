@@ -192,6 +192,9 @@ export function AgendaPage({ pacientes }) {
   // Administrador) confirma, registra a chegada, cancela, falta e remarca
   // (migração 60). Financeiro só lê a agenda (migração 30).
   const atende = temAcessoClinico;
+  // E só o paciente agendado para ele (ou sem profissional): um médico não
+  // atende o paciente de outro (migração 61).
+  const atendeEste = (ag) => atende && (!ag.medicoId || ag.medicoId === user?.id);
   const fazRecepcao = FUNCOES_RECEPCAO.includes(funcao);
   // A agenda de todos os profissionais é da Recepção e da Administração
   // (e do Financeiro, só leitura); o profissional vê só a dele.
@@ -281,7 +284,7 @@ export function AgendaPage({ pacientes }) {
     }
   };
 
-  const abrirProntuario = (ag) => navigate(`/prontuario/${ag.pacienteId}`, { state: { agendamentoId: ag.id } });
+  const abrirProntuario = (ag) => navigate(`/prontuario/${ag.pacienteId}`);
 
   // Iniciar atendimento: Em atendimento (passando por Aguardando se a
   // chegada não foi registrada) e abre o prontuário. Ao assinar, o
@@ -451,13 +454,13 @@ export function AgendaPage({ pacientes }) {
                             </td>
                             <td style={celula}>
                               <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
-                                {atende && PODE_INICIAR.includes(ag.status) && (
+                                {atendeEste(ag) && PODE_INICIAR.includes(ag.status) && (
                                   <button onClick={() => iniciarAtendimento(ag)} disabled={ocupado} aria-label={`Iniciar atendimento: ${nomePaciente(ag.pacienteId)}`}
                                     style={{ ...botaoAcao, backgroundColor: '#007bff', borderColor: '#007bff', color: 'white', fontWeight: 'bold', cursor: ocupado ? 'wait' : 'pointer' }}>
                                     Iniciar atendimento
                                   </button>
                                 )}
-                                {atende && ag.status === 'Em atendimento' && (
+                                {atendeEste(ag) && ag.status === 'Em atendimento' && (
                                   <button onClick={() => abrirProntuario(ag)} aria-label={`Continuar atendimento: ${nomePaciente(ag.pacienteId)}`}
                                     style={{ ...botaoAcao, backgroundColor: '#7c3aed', borderColor: '#7c3aed', color: 'white', fontWeight: 'bold', cursor: 'pointer' }}>
                                     Continuar atendimento
@@ -541,7 +544,7 @@ export function AgendaPage({ pacientes }) {
                           </span>
                         </td>
                         <td style={celula}>
-                          {atende && (
+                          {atendeEste(ag) && (
                             <Link to={`/prontuario/${ag.pacienteId}`} aria-label={`Abrir prontuário: ${nomePaciente(ag.pacienteId)}`}
                               style={{ ...botaoAcao, display: 'inline-block', color: '#1d4ed8', textDecoration: 'none' }}>
                               Abrir prontuário

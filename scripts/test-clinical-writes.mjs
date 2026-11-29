@@ -87,6 +87,8 @@ await executar(await readFile(new URL('../supabase/tests/horarios_atendimento.sq
 console.log('OK: horário de atendimento por profissional.');
 await executar(await readFile(new URL('../supabase/tests/agenda_remarcado.sql', import.meta.url), 'utf8'));
 console.log('OK: remarcar cria outro agendamento; o original fica Remarcado.');
+await executar(await readFile(new URL('../supabase/tests/atendimento_do_profissional.sql', import.meta.url), 'utf8'));
+console.log('OK: só o profissional do agendamento inicia e conclui o atendimento.');
 try {
   await executar(`BEGIN;
     INSERT INTO auth.users(id, email) VALUES (${quote(autor)}, ${quote(`estabilidade-${autor}@example.invalid`)});

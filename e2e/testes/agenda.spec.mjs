@@ -291,3 +291,20 @@ test('assinar volta para a agenda mesmo com o prontuário aberto por fora dela, 
   await expect(recepcao.getByRole('table', { name: 'Pacientes atendidos' }).getByRole('row', { name: /E2E Paciente A/i })).toContainText('Atendido', { timeout: 15000 });
   await janelaRecepcao.close();
 });
+
+test('o médico não atende o paciente agendado para outro profissional', async ({ page }) => {
+  const a = idPaciente('E2E Paciente A');
+  limparAtendimentos(a);
+  // Agendado para outra conta (aqui, a do Financeiro, fazendo as vezes de outro médico).
+  sql(`INSERT INTO public.agendamentos (paciente_id, medico_id, data, hora)
+       SELECT '${a}', u.id, (now() AT TIME ZONE 'America/Sao_Paulo')::date, '00:15' FROM auth.users u WHERE u.email = 'e2e-financeiro@example.invalid'`);
+  sql(`UPDATE public.agendamentos SET status = 'Aguardando' WHERE paciente_id = '${a}'`);
+
+  await entrar(page, 'medico');
+  await expect(page.getByRole('table', { name: 'Agendamentos do dia' }).getByRole('row', { name: /E2E Paciente A/i })).toHaveCount(0);
+  await page.goto('/prontuario/' + a);
+  await page.getByPlaceholder(/História clínica/).fill('Registro sem o agendamento ser dele.');
+  await page.getByRole('button', { name: /Finalizar e Assinar/ }).click();
+  await expect(page).toHaveURL(/\/agenda$/);
+  expect(sql(`SELECT status FROM public.agendamentos WHERE paciente_id = '${a}'`)).toBe('Aguardando');
+});
