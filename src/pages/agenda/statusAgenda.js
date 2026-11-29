@@ -43,7 +43,12 @@ export const ACAO_PARA_STATUS = {
   'Faltou': 'Faltou',
 };
 
-const ROTULOS = { 'Cancelado': 'Cancelou', 'Faltou': 'Faltou', 'Remarcado': 'Remarcou' };
+const ROTULOS = { 'Realizado': 'Atendido', 'Cancelado': 'Cancelou', 'Faltou': 'Faltou', 'Remarcado': 'Remarcou' };
+export const rotuloStatus = (status) => ROTULOS[status] || status;
+
+// Agenda e Recepção se releem neste intervalo: o que um muda (chegada,
+// atendimento assinado) aparece logo na tela do outro.
+export const ATUALIZAR_AGENDA_MS = 10000;
 
 // Tolerância antes de mostrar "Atrasado".
 export const TOLERANCIA_ATRASO_MIN = 10;
@@ -55,5 +60,5 @@ export function statusExibido(ag, { hoje, agoraMin }) {
       && agoraMin > paraMinutos(ag.hora) + TOLERANCIA_ATRASO_MIN) {
     return { rotulo: 'Atrasado', cor: '#dc2626' };
   }
-  return { rotulo: ROTULOS[ag.status] || ag.status, cor: STATUS_CORES[ag.status] || '#6b7280' };
+  return { rotulo: rotuloStatus(ag.status), cor: STATUS_CORES[ag.status] || '#6b7280' };
 }

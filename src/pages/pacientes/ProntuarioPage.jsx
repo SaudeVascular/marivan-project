@@ -14,7 +14,8 @@ import { mesclarPacientes } from '../../hooks/usePacientesCache';
 import { usuariosService } from '../../services/usuarios.service';
 import { comTimeout } from '../../utils/comTimeout';
 import { formatarData } from '../../utils/mascaras';
-import { calcularIdade } from '../../utils/formatters';
+import { calcularIdade, dataLocalISO } from '../../utils/formatters';
+import { agendamentosService } from '../../services/agendamentos.service';
 import { lerRascunhoAtendimento, salvarRascunhoAtendimento } from '../../utils/rascunhoAtendimento';
 
 // Preferência puramente visual (tamanho dos painéis) — sem dado clínico,
@@ -49,9 +50,10 @@ function statusSalvamento({ autoSalvo, pendente, localEm }) {
 function ProntuarioConteudo({ pacientes, setPacientes }) {
   const toast = useToast();
   const { user, funcaoClinicaEfetiva } = useAuth();
-  // Aberto pelo "Iniciar atendimento" da Agenda: ao assinar, volta para ela.
+  // Ao assinar, volta sempre para a Agenda (chamar o próximo paciente).
+  // Aberto pelo "Iniciar atendimento", traz o agendamento a concluir.
   const navigate = useNavigate();
-  const veioDaAgenda = Boolean(useLocation().state?.daAgenda);
+  const agendamentoDaAgenda = useLocation().state?.agendamentoId || null;
   // Papel efetivo (migração 30): também vale para Administrador com
   // papel_clinico_administrador='Enfermeiro(a)' concedido — sem isso, essa
   // conta veria a tela de Médico e teria a gravação recusada pelo banco.
@@ -325,6 +327,19 @@ function ProntuarioConteudo({ pacientes, setPacientes }) {
   // nem mostra erro em vermelho (o texto continua guardado na aba e a
   // gravação é tentada de novo). Conflito de versão continua aparecendo:
   // é um problema real que exige decisão de quem está digitando.
+  // A assinatura já conclui o agendamento do dia no banco (migração 53);
+  // se o aberto pela Agenda continuar "Em atendimento" (marcado para outro
+  // profissional, por exemplo), conclui este também. Falha aqui não
+  // desfaz a assinatura: a Agenda mostra o status real ao abrir.
+  const concluirAgendamento = async (agendamentoId) => {
+    if (!agendamentoId) return;
+    try {
+      const doDia = await comTimeout(agendamentosService.listarPorData(dataLocalISO()));
+      const ag = doDia.find(a => a.id === agendamentoId);
+      if (ag?.status === 'Em atendimento') await comTimeout(agendamentosService.atualizarStatus(ag.id, 'Realizado', ag.versao));
+    } catch { /* a Agenda relê o status */ }
+  };
+
   const gravarAtendimento = async (assinar, { automatico = false } = {}) => {
     const texto = atendimentoAtual;
     if (!texto.trim()) return;
@@ -368,9 +383,10 @@ function ProntuarioConteudo({ pacientes, setPacientes }) {
         setAtendimentoAtual('');
         definirRascunho(null, null);
         setRascunhoRestaurado(false);
-        if (veioDaAgenda && !automatico) {
+        if (!automatico) {
+          await concluirAgendamento(agendamentoDaAgenda);
           toast.success('Atendimento assinado.');
-          navigate('/agenda');
+          navigate('/agenda', { replace: true });
         }
       } else {
         definirRascunho(salvo.id, salvo.versao);

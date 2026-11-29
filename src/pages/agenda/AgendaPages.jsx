@@ -15,7 +15,7 @@ import { VagasProfissional } from './VagasProfissional';
 import { CalendarioMes, rotuloLongo, useMesDoCalendario } from './CalendarioMes';
 import { horariosService } from '../../services/horarios.service';
 import { conflito, diaDaSemana } from '../../utils/horariosAgenda';
-import { ACAO_PARA_STATUS, PODE_INICIAR, PODE_REMARCAR, PROXIMOS_STATUS, STATUS_CORES, proximosDaRecepcao, statusExibido } from './statusAgenda';
+import { ACAO_PARA_STATUS, ATUALIZAR_AGENDA_MS, PODE_INICIAR, PODE_REMARCAR, PROXIMOS_STATUS, STATUS_CORES, proximosDaRecepcao, rotuloStatus, statusExibido } from './statusAgenda';
 import { RemarcarAgendamento } from './RemarcarAgendamento';
 
 // Reexportados: a Recepção importa daqui.
@@ -248,7 +248,7 @@ export function AgendaPage({ pacientes }) {
   }, [filtroProfissional]);
 
   React.useEffect(() => { carregar(); }, [carregar]);
-  useAtualizacaoAutomatica(React.useCallback(() => carregar({ silencioso: true }), [carregar]));
+  useAtualizacaoAutomatica(React.useCallback(() => carregar({ silencioso: true }), [carregar]), { intervaloMs: ATUALIZAR_AGENDA_MS });
 
   React.useEffect(() => {
     usuariosService.listar().then(setUsuarios).catch(() => toast.error('Não foi possível carregar os profissionais. Recarregue a página para tentar novamente.'));
@@ -281,7 +281,7 @@ export function AgendaPage({ pacientes }) {
     }
   };
 
-  const abrirProntuario = (ag) => navigate(`/prontuario/${ag.pacienteId}`, { state: { daAgenda: true } });
+  const abrirProntuario = (ag) => navigate(`/prontuario/${ag.pacienteId}`, { state: { agendamentoId: ag.id } });
 
   // Iniciar atendimento: Em atendimento (passando por Aguardando se a
   // chegada não foi registrada) e abre o prontuário. Ao assinar, o
@@ -515,6 +515,7 @@ export function AgendaPage({ pacientes }) {
                     <col />
                     <col />
                     <col style={{ width: '17%' }} />
+                    <col style={{ width: '135px' }} />
                     <col style={{ width: atende ? '170px' : '0' }} />
                   </colgroup>
                   <thead>
@@ -523,6 +524,7 @@ export function AgendaPage({ pacientes }) {
                       <th style={cabecalho}>Paciente</th>
                       <th style={cabecalho}>Procedimento</th>
                       <th style={cabecalho}>Profissional</th>
+                      <th style={cabecalho}>Status</th>
                       <th style={cabecalho}>{atende ? 'Prontuário' : ''}</th>
                     </tr>
                   </thead>
@@ -533,6 +535,11 @@ export function AgendaPage({ pacientes }) {
                         {celulaPaciente(ag)}
                         {celulaProcedimento(ag)}
                         <td style={celula}>{nomeProfissional(ag.medicoId)}</td>
+                        <td style={celula}>
+                          <span data-status={ag.status} style={{ display: 'inline-block', backgroundColor: STATUS_CORES.Realizado, color: 'white', padding: '3px 10px', borderRadius: '12px', fontSize: '14px', fontWeight: 'bold', whiteSpace: 'nowrap' }}>
+                            {rotuloStatus(ag.status)}
+                          </span>
+                        </td>
                         <td style={celula}>
                           {atende && (
                             <Link to={`/prontuario/${ag.pacienteId}`} aria-label={`Abrir prontuário: ${nomePaciente(ag.pacienteId)}`}

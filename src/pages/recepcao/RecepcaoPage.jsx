@@ -13,7 +13,7 @@ import { usuariosService } from '../../services/usuarios.service';
 import { comTimeout } from '../../utils/comTimeout';
 import { usePacientesPorIds } from '../../hooks/usePacientesCache';
 import { STATUS_CORES, NovoAgendamentoForm } from '../agenda/AgendaPages';
-import { proximosDaRecepcao } from '../agenda/statusAgenda';
+import { ATUALIZAR_AGENDA_MS, proximosDaRecepcao, rotuloStatus } from '../agenda/statusAgenda';
 import { SeletorProcedimento, useCatalogo, useConvenios } from '../agenda/SeletorProcedimento';
 
 // Mesma agenda que AgendaPage, mas recortada para o fluxo de check-in da
@@ -81,7 +81,7 @@ export function RecepcaoPage({ pacientes }) {
   };
 
   React.useEffect(() => { carregar(); }, [carregar]);
-  useAtualizacaoAutomatica(React.useCallback(() => carregar({ silencioso: true }), [carregar]));
+  useAtualizacaoAutomatica(React.useCallback(() => carregar({ silencioso: true }), [carregar]), { intervaloMs: ATUALIZAR_AGENDA_MS });
 
   React.useEffect(() => {
     usuariosService.listar().then(setUsuarios).catch(() => toast.error('Não foi possível carregar os profissionais. Recarregue a página para tentar novamente.'));
@@ -264,7 +264,7 @@ export function RecepcaoPage({ pacientes }) {
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                   <span style={{ backgroundColor: STATUS_CORES[ag.status] || '#6b7280', color: 'white', padding: '4px 10px', borderRadius: '12px', fontSize: '16px', fontWeight: 'bold' }}>
-                    {ag.status}
+                    {rotuloStatus(ag.status)}
                   </span>
                   {proximosDaRecepcao(ag.status).map(s => (
                     <button

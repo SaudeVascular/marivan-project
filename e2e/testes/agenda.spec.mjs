@@ -60,7 +60,7 @@ test('Recepção recebe o particular com 10% de desconto; o repasse sai do que e
     .toBe('Pago 300.00 30.00 PIX 162.00');
 });
 
-test('a médica assina e a tela da Recepção, aberta, passa a mostrar Realizado sozinha', async ({ page, browser }) => {
+test('a médica assina e a tela da Recepção, aberta, passa a mostrar Atendido sozinha', async ({ page, browser }) => {
   const b = idPaciente('E2E Paciente B');
   limparAtendimentos(b);
   sql(`INSERT INTO public.agendamentos (paciente_id, medico_id, data, hora, procedimento_id, status)
@@ -85,7 +85,7 @@ test('a médica assina e a tela da Recepção, aberta, passa a mostrar Realizado
 
   // A Recepção volta para a própria janela: a tela se atualiza sozinha.
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await expect(linha.getByText('Realizado', { exact: true })).toBeVisible();
+  await expect(linha.getByText('Atendido', { exact: true })).toBeVisible();
 });
 
 test('Recepção vê a agenda do profissional ao marcar: ocupados, livres, clique para marcar e aviso de conflito', async ({ page }) => {
@@ -259,8 +259,35 @@ test('médico inicia o atendimento pela agenda, assina, volta para a agenda e re
   await expect.poll(() => sql(`SELECT status FROM public.agendamentos WHERE paciente_id = '${a}'`), { timeout: 15000 }).toBe('Realizado');
 
   const atendidos = page.getByRole('table', { name: 'Pacientes atendidos' });
-  await expect(atendidos.getByRole('row', { name: /E2E Paciente A/i })).toBeVisible();
+  await expect(atendidos.getByRole('row', { name: /E2E Paciente A/i })).toContainText('Atendido');
   await expect(tabela.getByRole('row', { name: /E2E Paciente A/i })).toHaveCount(0);
   await atendidos.getByRole('link', { name: /Abrir prontuário/ }).click();
   await expect(page).toHaveURL(new RegExp('/prontuario/' + a));
+});
+
+test('assinar volta para a agenda mesmo com o prontuário aberto por fora dela, e a Recepção vê Atendido', async ({ page, browser }) => {
+  const a = idPaciente('E2E Paciente A');
+  limparAtendimentos(a);
+  sql(`INSERT INTO public.agendamentos (paciente_id, medico_id, data, hora, status)
+       SELECT '${a}', u.id, (now() AT TIME ZONE 'America/Sao_Paulo')::date, '00:10', 'Agendado'
+         FROM auth.users u WHERE u.email = 'e2e-medico@example.invalid'`);
+  sql(`UPDATE public.agendamentos SET status = 'Aguardando' WHERE paciente_id = '${a}'`);
+
+  // A Recepção deixa a Agenda aberta na outra janela.
+  const janelaRecepcao = await browser.newContext({ timezoneId: 'America/Sao_Paulo' });
+  const recepcao = await janelaRecepcao.newPage();
+  await entrar(recepcao, 'recepcao');
+  const daRecepcao = recepcao.getByRole('table', { name: 'Agendamentos do dia' }).getByRole('row', { name: /E2E Paciente A/i });
+  await expect(daRecepcao).toContainText('Aguardando');
+
+  await entrar(page, 'medico');
+  await page.goto('/prontuario/' + a);
+  await page.getByPlaceholder(/História clínica/).fill('Aberto pela lista de pacientes.');
+  await page.getByRole('button', { name: /Finalizar e Assinar/ }).click();
+  await expect(page).toHaveURL(/\/agenda$/);
+  await expect(page.getByRole('table', { name: 'Pacientes atendidos' }).getByRole('row', { name: /E2E Paciente A/i })).toContainText('Atendido');
+
+  // Sem recarregar: a Agenda da Recepção se relê sozinha.
+  await expect(recepcao.getByRole('table', { name: 'Pacientes atendidos' }).getByRole('row', { name: /E2E Paciente A/i })).toContainText('Atendido', { timeout: 15000 });
+  await janelaRecepcao.close();
 });
