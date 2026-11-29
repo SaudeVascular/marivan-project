@@ -157,3 +157,27 @@ test('com horário de atendimento cadastrado, a agenda mostra só os períodos d
     sql(`DELETE FROM public.horarios_atendimento WHERE profissional_id = ${medica}`);
   }
 });
+
+test('Médico e Recepção entram pela Agenda; o médico vê o calendário do mês com os próprios pacientes', async ({ page }) => {
+  const a = idPaciente('E2E Paciente A');
+  limparAtendimentos(a);
+  limparAtendimentos(idPaciente('E2E Paciente B'));
+  const daqui3 = sql(`SELECT ((now() AT TIME ZONE 'America/Sao_Paulo')::date + 3)::text`);
+  sql(`INSERT INTO public.agendamentos (paciente_id, medico_id, data, hora)
+       SELECT '${a}', u.id, DATE '${daqui3}', '10:00' FROM auth.users u WHERE u.email = 'e2e-medico@example.invalid'`);
+
+  await entrar(page, 'medico');
+  await expect(page).toHaveURL(/\/agenda$/);
+  const calendario = page.getByRole('region', { name: 'Calendário da agenda' });
+  await expect(page.getByLabel('Mostrar só a minha agenda')).toBeChecked();
+  const dia = `${daqui3.slice(8, 10)}/${daqui3.slice(5, 7)}`;
+  const celula = calendario.getByRole('button', { name: new RegExp(`${dia} — 1 paciente$`) });
+  await expect(celula).toBeVisible();
+  await celula.click();
+  await expect(page.getByText(/E2E Paciente A/i)).toBeVisible();
+  await page.getByRole('button', { name: 'Sair' }).click();
+
+  await entrar(page, 'recepcao');
+  await expect(page).toHaveURL(/\/agenda$/);
+  await expect(page.getByLabel('Mostrar só a minha agenda')).toHaveCount(0);
+});

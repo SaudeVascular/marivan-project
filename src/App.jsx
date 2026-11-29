@@ -55,6 +55,13 @@ import { RedefinirSenhaPage } from './pages/auth/RedefinirSenhaPage';
 import { AtivarContaPage } from './pages/auth/AtivarContaPage';
 import { MinhaContaPage } from './pages/auth/MinhaContaPage';
 
+// Ao entrar: Recepção e Médico começam pela Agenda; os demais, por Pacientes.
+const FUNCOES_QUE_COMECAM_NA_AGENDA = ['Médico', 'Recepcionista'];
+function PaginaInicial() {
+  const { funcao } = useAuth();
+  return <Navigate to={FUNCOES_QUE_COMECAM_NA_AGENDA.includes(funcao) ? '/agenda' : '/pacientes'} replace />;
+}
+
 function AppContent() {
   const [pacientes, setPacientes] = React.useState([]);
 
@@ -78,7 +85,7 @@ function AppContent() {
         path="/redefinir-senha"
         element={<RedefinirSenhaPage />}
       />
-      <Route path="/" element={<Navigate to="/pacientes" replace />} />
+      <Route path="/" element={<ProtectedLayout><PaginaInicial /></ProtectedLayout>} />
       <Route
         path="/minha-conta"
         element={

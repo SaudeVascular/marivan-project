@@ -5,56 +5,29 @@ import { usePacientesPorIds } from '../../hooks/usePacientesCache';
 import { useAtualizacaoAutomatica } from '../../hooks/useAtualizacaoAutomatica';
 import { dataLocalISO } from '../../utils/formatters';
 import { JANELA_PADRAO, diaDaSemana, horariosDoDia, paraMinutos, proximoLivre, somarDias } from '../../utils/horariosAgenda';
+import { CalendarioMes, rotuloDia, rotuloLongo, useMesDoCalendario } from './CalendarioMes';
 
-const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 // "Próximo horário livre" procura até esta distância.
 const DIAS_BUSCA = 180;
 
-const rotuloDia = (iso) => `${DIAS_SEMANA[diaDaSemana(iso)]} ${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
-const DIAS_LONGOS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
-const rotuloLongo = (iso) => `${DIAS_LONGOS[diaDaSemana(iso)]}, ${Number(iso.slice(8, 10))} de ${MESES[Number(iso.slice(5, 7)) - 1]}`;
 const agoraEmMinutos = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
-const primeiroDoMes = (iso) => iso.slice(0, 8) + '01';
-const mudarMes = (mes, n) => { const d = new Date(mes + 'T12:00:00'); d.setDate(1); d.setMonth(d.getMonth() + n); return dataLocalISO(d); };
-
 const TURNOS = [
   { nome: 'Manhã', ate: 12 * 60 },
   { nome: 'Tarde', ate: 18 * 60 },
   { nome: 'Noite', ate: 24 * 60 },
 ];
 
-const ESTILO_DIA = {
-  livre: { backgroundColor: '#f0fdf4', borderColor: '#bbf7d0', color: '#166534' },
-  lotado: { backgroundColor: '#fef2f2', borderColor: '#fecaca', color: '#991b1b' },
-  inativo: { backgroundColor: '#f9fafb', borderColor: '#e5e7eb', color: '#9ca3af' },
-};
-
 // Agenda do profissional escolhido, dentro do formulário de agendamento:
 // calendário do mês com as vagas de cada dia e, ao lado, os horários do
 // dia escolhido por turno (livre = clique para marcar; ocupado = paciente).
 export function VagasProfissional({ medicoId, nomeProfissional, data, duracao, hora, pacientes, onEscolherData, onEscolherHora }) {
   const hoje = dataLocalISO();
-  const [mes, setMes] = React.useState(primeiroDoMes(data || hoje));
+  const { mes, setMes, de: inicioGrade, ate: fimGrade } = useMesDoCalendario(data);
   const [agendamentos, setAgendamentos] = React.useState([]);
   const [estado, setEstado] = React.useState('carregando');
   // Horário de atendimento cadastrado (migração 58); vazio = janela padrão.
   const [periodos, setPeriodos] = React.useState([]);
   const [buscaLivre, setBuscaLivre] = React.useState({ procurando: false, aviso: '' });
-
-  // 6 semanas, de domingo a sábado, cobrindo o mês inteiro.
-  const inicioGrade = somarDias(mes, -diaDaSemana(mes));
-  const fimGrade = somarDias(inicioGrade, 41);
-
-  // Dia escolhido mudou para outro mês (digitado, clicado nos dias do mês
-  // vizinho ou pelo "próximo livre"): o calendário vai até ele. Só quando
-  // o dia muda — as setas ‹ › navegam livremente.
-  const ultimaData = React.useRef(data);
-  React.useEffect(() => {
-    if (data === ultimaData.current) return;
-    ultimaData.current = data;
-    if (data) setMes(primeiroDoMes(data));
-  }, [data]);
 
   const carregar = React.useCallback(({ silencioso = false } = {}) => {
     if (!medicoId) return;
@@ -100,8 +73,6 @@ export function VagasProfissional({ medicoId, nomeProfissional, data, duracao, h
     }
   };
 
-  const dias = Array.from({ length: 42 }, (_, i) => somarDias(inicioGrade, i));
-  const mesNumero = Number(mes.slice(5, 7));
 
   return (
     <div aria-label={`Agenda de ${nomeProfissional}`} role="region" style={{ border: '1px solid #e5e7eb', backgroundColor: '#fff', borderRadius: '10px', padding: '14px', marginBottom: '14px' }}>
@@ -125,39 +96,8 @@ export function VagasProfissional({ medicoId, nomeProfissional, data, duracao, h
         <p role="alert" style={{ color: '#991b1b', margin: 0 }}>Não foi possível carregar a agenda do profissional. <button type="button" onClick={() => carregar()}>Tentar de novo</button></p>
       ) : (
         <div className="agenda-vagas">
-          {/* Calendário do mês */}
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-              <button type="button" onClick={() => setMes(mudarMes(mes, -1))} aria-label="Mês anterior" style={{ padding: '4px 10px', cursor: 'pointer' }}>‹</button>
-              <strong>{MESES[mesNumero - 1][0].toUpperCase() + MESES[mesNumero - 1].slice(1)} de {mes.slice(0, 4)}</strong>
-              <button type="button" onClick={() => setMes(mudarMes(mes, 1))} aria-label="Próximo mês" style={{ padding: '4px 10px', cursor: 'pointer' }}>›</button>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '3px' }}>
-              {DIAS_SEMANA.map(d => <div key={d} style={{ textAlign: 'center', fontSize: '12px', fontWeight: 'bold', color: '#6b7280' }}>{d}</div>)}
-              {dias.map(dia => {
-                const s = situacao(dia);
-                const escolhido = dia === data;
-                const foraDoMes = Number(dia.slice(5, 7)) !== mesNumero;
-                return (
-                  <button key={dia} type="button" onClick={() => onEscolherData(dia)} aria-pressed={escolhido}
-                    aria-label={`${rotuloDia(dia)}${s.descricao ? ` — ${s.descricao}` : ''}`}
-                    style={{ ...ESTILO_DIA[s.tom], borderWidth: escolhido ? '2px' : '1px', borderStyle: 'solid', borderColor: escolhido ? '#0369a1' : ESTILO_DIA[s.tom].borderColor,
-                      backgroundColor: escolhido ? '#e0f2fe' : ESTILO_DIA[s.tom].backgroundColor,
-                      borderRadius: '6px', padding: '3px 1px', minHeight: '44px', cursor: 'pointer', opacity: foraDoMes ? 0.45 : 1, lineHeight: 1.15 }}>
-                    <div style={{ fontWeight: s.tom === 'inativo' ? 'normal' : 'bold', fontSize: '15px', textDecoration: dia === hoje ? 'underline' : 'none',
-                      color: dia === hoje ? '#0369a1' : (s.tom === 'inativo' ? '#9ca3af' : '#111827') }}>{Number(dia.slice(8, 10))}</div>
-                    <div style={{ fontSize: '10.5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.texto}</div>
-                  </button>
-                );
-              })}
-            </div>
-            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', fontSize: '12px', color: '#6b7280', marginTop: '6px' }}>
-              <span><span style={{ color: '#166534' }}>■</span> com vagas</span>
-              <span><span style={{ color: '#dc2626' }}>■</span> lotado</span>
-              <span><span style={{ color: '#d1d5db' }}>■</span> não atende / passou</span>
-              <span><u style={{ color: '#0369a1' }}>hoje</u></span>
-            </div>
-          </div>
+          <CalendarioMes mes={mes} onMudarMes={setMes} data={data} onEscolher={onEscolherData} situacao={situacao}
+            legenda={[{ cor: '#166534', texto: 'com vagas' }, { cor: '#dc2626', texto: 'lotado' }, { cor: '#d1d5db', texto: 'não atende / passou' }]} />
 
           {/* Horários do dia escolhido */}
           <div style={{ minWidth: 0 }}>

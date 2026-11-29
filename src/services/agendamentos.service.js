@@ -49,6 +49,20 @@ export const agendamentosService = {
     return (rows || []).map(fromDb);
   },
 
+  // Agendamentos ativos de todos num período (calendário da Agenda).
+  async listarPeriodo(de, ate) {
+    const { data: rows, error } = await supabase
+      .from('agendamentos')
+      .select(CAMPOS)
+      .gte('data', de)
+      .lte('data', ate)
+      .not('status', 'in', '("Cancelado","Faltou")')
+      .order('data')
+      .order('hora');
+    if (error) throw error;
+    return (rows || []).map(fromDb);
+  },
+
   // Agenda de um profissional num período (vagas no formulário de
   // agendamento). Cancelados e faltas não ocupam horário.
   async listarDoProfissional(medicoId, de, ate) {

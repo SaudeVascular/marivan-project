@@ -12,7 +12,9 @@ import { comTimeout } from '../../utils/comTimeout';
 import { useBuscaPacientes, usePacientesPorIds } from '../../hooks/usePacientesCache';
 import { SeletorProcedimento, useCatalogo, useConvenios } from './SeletorProcedimento';
 import { VagasProfissional } from './VagasProfissional';
-import { conflito } from '../../utils/horariosAgenda';
+import { CalendarioMes, rotuloLongo, useMesDoCalendario } from './CalendarioMes';
+import { horariosService } from '../../services/horarios.service';
+import { conflito, diaDaSemana } from '../../utils/horariosAgenda';
 
 export const STATUS_CORES = {
   'Agendado': '#3b82f6',
@@ -192,8 +194,11 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, user
 
 export function AgendaPage({ pacientes }) {
   const toast = useToast();
-  const { user, funcao, temAcessoClinico } = useAuth();
+  const { user, funcao, funcaoClinicaEfetiva, temAcessoClinico } = useAuth();
   const podeAtender = temAcessoClinico;
+  // Profissional de saúde vê, de início, só a própria agenda (pode ver a de todos).
+  const souProfissional = !!funcaoClinicaEfetiva;
+  const [soMinha, setSoMinha] = React.useState(souProfissional);
   // Financeiro passa a só ler a agenda (migração 30) — sem criar, sem
   // mudar status. A tela evita mostrar um botão que a RLS vai recusar.
   const podeEditarAgenda = funcao !== 'Financeiro';
@@ -210,6 +215,10 @@ export function AgendaPage({ pacientes }) {
   const [erro, setErro] = React.useState('');
   const [mostrarForm, setMostrarForm] = React.useState(false);
   const [processandoId, setProcessandoId] = React.useState(null);
+  // Calendário do mês: agendamentos ativos das 6 semanas visíveis.
+  const { mes, setMes, de: inicioGrade, ate: fimGrade } = useMesDoCalendario(dataSelecionada);
+  const [doMes, setDoMes] = React.useState([]);
+  const [meusHorarios, setMeusHorarios] = React.useState([]);
 
   // `silencioso`: atualização automática — sem "Carregando..." e sem
   // trocar a lista por uma resposta de outro dia que chegou atrasada.
@@ -223,6 +232,16 @@ export function AgendaPage({ pacientes }) {
       .catch(err => { if (!silencioso) setErro(err.message || 'Erro ao carregar agenda.'); })
       .finally(() => { if (!silencioso) setCarregando(false); });
   }, [dataSelecionada]);
+
+  const carregarMes = React.useCallback(() => {
+    agendamentosService.listarPeriodo(inicioGrade, fimGrade).then(setDoMes).catch(() => {});
+  }, [inicioGrade, fimGrade]);
+  // Ao abrir, ao trocar de mês e quando a lista do dia muda (novo
+  // agendamento, status, atualização automática): o calendário acompanha.
+  React.useEffect(() => { carregarMes(); }, [agendamentos, carregarMes]);
+  React.useEffect(() => {
+    if (souProfissional && user?.id) horariosService.listar(user.id).then(setMeusHorarios).catch(() => {});
+  }, [souProfissional, user?.id]);
 
   React.useEffect(() => { carregar(); }, [carregar]);
   useAtualizacaoAutomatica(React.useCallback(() => carregar({ silencioso: true }), [carregar]));
@@ -252,6 +271,18 @@ export function AgendaPage({ pacientes }) {
     } finally {
       setProcessandoId(null);
     }
+  };
+
+  const daAgendaVisivel = (a) => !soMinha || a.medicoId === user?.id;
+  const visiveis = agendamentos.filter(daAgendaVisivel);
+  const situacaoDia = (dia) => {
+    const n = doMes.filter(a => a.data === dia && daAgendaVisivel(a)).length;
+    if (n) {
+      const texto = `${n} paciente${n === 1 ? '' : 's'}`;
+      return { texto, descricao: texto, tom: 'marcado' };
+    }
+    if (soMinha && meusHorarios.length && !meusHorarios.some(p => p.diaSemana === diaDaSemana(dia))) return { texto: '', descricao: 'não atende', tom: 'inativo' };
+    return { texto: '', descricao: 'sem agendamentos', tom: dia < hojeISO ? 'inativo' : 'vazio' };
   };
 
   const mudarDia = (delta) => {
@@ -298,13 +329,31 @@ export function AgendaPage({ pacientes }) {
 
       {erro && <p style={{ color: '#dc2626' }}>{erro}</p>}
 
-      <div style={{ backgroundColor: 'white', borderRadius: '8px', boxShadow: '0 1px 4px rgba(0,0,0,0.08)', overflow: 'hidden' }}>
+      <div className="agenda-vagas">
+      <div role="region" aria-label="Calendário da agenda" style={{ backgroundColor: 'white', borderRadius: '8px', boxShadow: '0 1px 4px rgba(0,0,0,0.08)', padding: '12px' }}>
+        {souProfissional && (
+          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '15px', marginBottom: '8px', cursor: 'pointer' }}>
+            <input type="checkbox" checked={soMinha} onChange={e => setSoMinha(e.target.checked)} />
+            Mostrar só a minha agenda
+          </label>
+        )}
+        <CalendarioMes mes={mes} onMudarMes={setMes} data={dataSelecionada} onEscolher={setDataSelecionada} situacao={situacaoDia}
+          legenda={[{ cor: '#1d4ed8', texto: 'com pacientes' }, ...(soMinha && meusHorarios.length ? [{ cor: '#d1d5db', texto: 'não atende' }] : [])]} />
+      </div>
+
+      <div style={{ backgroundColor: 'white', borderRadius: '8px', boxShadow: '0 1px 4px rgba(0,0,0,0.08)', overflow: 'hidden', minWidth: 0 }}>
+        <div style={{ padding: '12px 16px', borderBottom: '1px solid #e5e7eb', backgroundColor: '#f8fafc' }}>
+          <strong>{rotuloLongo(dataSelecionada)}</strong>
+          <span style={{ marginLeft: '8px', color: '#6b7280', fontSize: '15px' }}>
+            {carregando ? '' : `${visiveis.length} agendamento${visiveis.length === 1 ? '' : 's'}${soMinha ? ' na sua agenda' : ''}`}
+          </span>
+        </div>
         {carregando ? (
           <p style={{ padding: '20px', color: '#666' }}>Carregando...</p>
-        ) : agendamentos.length === 0 ? (
+        ) : visiveis.length === 0 ? (
           <p style={{ padding: '20px', color: '#666' }}>Nenhum agendamento para este dia.</p>
         ) : (
-          agendamentos.map(ag => (
+          visiveis.map(ag => (
             <div key={ag.id} style={{ borderBottom: '1px solid #eee', padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
               <div>
                 <strong>{ag.hora}</strong> — {nomePaciente(ag.pacienteId)}
@@ -340,6 +389,7 @@ export function AgendaPage({ pacientes }) {
             </div>
           ))
         )}
+      </div>
       </div>
     </div>
   );

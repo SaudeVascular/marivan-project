@@ -24,6 +24,7 @@ test('duas abas no mesmo cadastro: a segunda gravação avisa do conflito e não
   const outra = await context.newPage();
   await entrar(outra);
   for (const aba of [page, outra]) {
+    await aba.goto('/pacientes'); // o médico entra pela Agenda
     await aba.getByPlaceholder(/Buscar por nome/).fill('E2E Paciente A');
     await aba.getByRole('button', { name: 'Editar Cadastro' }).first().click();
   }
@@ -38,6 +39,7 @@ test('duas abas no mesmo cadastro: a segunda gravação avisa do conflito e não
 
 test('resposta perdida depois de gravar: o novo cadastro não é duplicado', async ({ page }) => {
   await entrar(page);
+  await page.goto('/pacientes'); // o médico entra pela Agenda
   let perdida = false;
   await page.route('**/rest/v1/pacientes?*', async (rota) => {
     if (rota.request().method() === 'POST' && !perdida) {

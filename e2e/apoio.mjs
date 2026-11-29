@@ -17,7 +17,7 @@ export async function entrar(page, conta = 'medico') {
     await senha.fill(SENHA);
     await expect(email).toHaveValue(CONTAS[conta].email, { timeout: 500 });
     await senha.press('Enter');
-    await expect(page).toHaveURL(/\/(pacientes|financeiro)$/, { timeout: 5000 });
+    await expect(page).toHaveURL(/\/(pacientes|financeiro|agenda)$/, { timeout: 5000 });
   }).toPass({ timeout: 20000 });
 }
 
