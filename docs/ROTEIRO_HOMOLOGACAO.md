@@ -76,8 +76,8 @@ Ferramentas do desenvolvedor → Rede → "Off-line".
 | 5.20 | Como Médico, em **Atendidos**, **Abrir prontuário** | Abre o prontuário do paciente de novo |
 | 5.21 | Como Médico, procurar o filtro de profissional | Não existe: a tela é "Minha agenda", só com os pacientes dele |
 | 5.22 | Como Médico, assinar a consulta (aberta pela Agenda ou pela lista de pacientes) | Volta para a Agenda; o paciente vai para "Atendidos" com status Atendido, e a Recepção vê em até 10 s |
-| 5.24 | Como Recepção, abrir o endereço antigo /recepcao | Abre a Agenda; o menu não tem mais "Recepção" |
 | 5.23 | Como Administrador com papel clínico, ver na Agenda o paciente de outro médico | Sem "Iniciar atendimento"; assinar um registro desse paciente não conclui o agendamento do outro médico |
+| 5.24 | Como Recepção, abrir o endereço antigo /recepcao | Abre a Agenda; o menu não tem mais "Recepção" |
 
 ## 6. Backup e restauração (com quem administra a Supabase)
 
