@@ -1,8 +1,8 @@
 import { dataLocalISO } from '../../utils/formatters';
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
-import { FUNCOES_CLINICAS } from '../../constants/roles';
+import { FUNCOES_CLINICAS, FUNCOES_RECEPCAO } from '../../constants/roles';
 import { Header } from '../../components/common/Layout';
 import { useToast } from '../../components/common/Toast';
 import { useAtualizacaoAutomatica } from '../../hooks/useAtualizacaoAutomatica';
@@ -15,7 +15,7 @@ import { VagasProfissional } from './VagasProfissional';
 import { CalendarioMes, rotuloLongo, useMesDoCalendario } from './CalendarioMes';
 import { horariosService } from '../../services/horarios.service';
 import { conflito, diaDaSemana } from '../../utils/horariosAgenda';
-import { ACAO_PARA_STATUS, PODE_REMARCAR, PROXIMOS_STATUS, STATUS_CORES, statusExibido } from './statusAgenda';
+import { ACAO_PARA_STATUS, PODE_INICIAR, PODE_REMARCAR, PROXIMOS_STATUS, STATUS_CORES, proximosDaRecepcao, statusExibido } from './statusAgenda';
 import { RemarcarAgendamento } from './RemarcarAgendamento';
 
 // Reexportados: a Recepção importa daqui.
@@ -184,13 +184,18 @@ const botaoAcao = { padding: '4px 9px', fontSize: '14px', backgroundColor: '#f3f
 
 export function AgendaPage({ pacientes }) {
   const toast = useToast();
-  const { user, funcao, funcaoClinicaEfetiva, temAcessoClinico } = useAuth();
-  const podeAtender = temAcessoClinico;
-  // Profissional de saúde começa vendo a própria agenda; a Recepção, a de
-  // todos. O filtro de profissional fica no topo da tela.
-  const [filtroProfissional, setFiltroProfissional] = React.useState(funcaoClinicaEfetiva ? user?.id || '' : '');
-  // Financeiro passa a só ler a agenda (migração 30) — sem criar, sem
-  // mudar status. A tela evita mostrar um botão que a RLS vai recusar.
+  const navigate = useNavigate();
+  const { user, funcao, temAcessoClinico } = useAuth();
+  // Profissional de saúde inicia e continua atendimentos; a Recepção (e o
+  // Administrador) confirma, registra a chegada, cancela, falta e remarca
+  // (migração 60). Financeiro só lê a agenda (migração 30).
+  const atende = temAcessoClinico;
+  const fazRecepcao = FUNCOES_RECEPCAO.includes(funcao);
+  // A agenda de todos os profissionais é da Recepção e da Administração
+  // (e do Financeiro, só leitura); o profissional vê só a dele.
+  const veTodos = fazRecepcao || funcao === 'Financeiro';
+  const [filtroEscolhido, setFiltroProfissional] = React.useState('');
+  const filtroProfissional = veTodos ? filtroEscolhido : user?.id || '';
   const podeEditarAgenda = funcao !== 'Financeiro';
   const convenios = useConvenios();
   const { itens: catalogo } = useCatalogo(null);
@@ -253,25 +258,49 @@ export function AgendaPage({ pacientes }) {
   const nomePaciente = (id) => pacientes.find(p => p.id === id)?.nome || (buscandoNomes ? '…' : '(paciente não encontrado)');
   const nomeProfissional = (id) => usuarios.find(u => u.id === id)?.nome || '—';
 
+  const tratarErroStatus = (err) => {
+    if (err.code === 'P4090') {
+      toast.warning(err.message);
+      carregar();
+    } else {
+      toast.error('Erro ao atualizar status: ' + err.message);
+    }
+  };
+
   const mudarStatus = async (ag, novoStatus) => {
     setProcessandoId(ag.id);
     try {
       const atualizado = await comTimeout(agendamentosService.atualizarStatus(ag.id, novoStatus, ag.versao));
       setAgendamentos(prev => prev.map(a => a.id === ag.id ? atualizado : a));
     } catch (err) {
-      if (err.code === 'P4090') {
-        toast.warning(err.message);
-        carregar();
-      } else {
-        toast.error('Erro ao atualizar status: ' + err.message);
-      }
+      tratarErroStatus(err);
     } finally {
+      setProcessandoId(null);
+    }
+  };
+
+  const abrirProntuario = (ag) => navigate(`/prontuario/${ag.pacienteId}`, { state: { daAgenda: true } });
+
+  // Iniciar atendimento: Em atendimento (passando por Aguardando se a
+  // chegada não foi registrada) e abre o prontuário. Ao assinar, o
+  // prontuário volta para a Agenda.
+  const iniciarAtendimento = async (ag) => {
+    setProcessandoId(ag.id);
+    try {
+      let atual = ag;
+      if (atual.status !== 'Aguardando') atual = await comTimeout(agendamentosService.atualizarStatus(atual.id, 'Aguardando', atual.versao));
+      await comTimeout(agendamentosService.atualizarStatus(atual.id, 'Em atendimento', atual.versao));
+      abrirProntuario(ag);
+    } catch (err) {
+      tratarErroStatus(err);
       setProcessandoId(null);
     }
   };
 
   const doFiltro = (a) => !filtroProfissional || a.medicoId === filtroProfissional;
   const visiveis = agendamentos.filter(doFiltro);
+  const emAberto = visiveis.filter(a => a.status !== 'Realizado');
+  const atendidos = visiveis.filter(a => a.status === 'Realizado');
   const souEuNoFiltro = filtroProfissional && filtroProfissional === user?.id;
   const situacaoDia = (dia) => {
     const n = doMes.filter(a => a.data === dia && doFiltro(a)).length;
@@ -294,21 +323,38 @@ export function AgendaPage({ pacientes }) {
     setDataSelecionada(dataLocalISO(d));
   };
 
+  const celulaPaciente = (ag) => (
+    <td style={celula}>
+      <Link to={`/pacientes?editar=${ag.pacienteId}`} title="Abrir o cadastro do paciente" style={{ color: '#1d4ed8', fontWeight: 'bold' }}>
+        {nomePaciente(ag.pacienteId)}
+      </Link>
+      {ag.observacoes && <div style={{ fontSize: '13px', color: '#6b7280' }}>{ag.observacoes}</div>}
+    </td>
+  );
+  const celulaProcedimento = (ag) => (
+    <td style={celula}>
+      {nomeProcedimento(ag)}
+      <div style={{ fontSize: '13px', color: '#6b7280' }}>{nomeConvenio(ag)} · {ag.duracaoMin} min</div>
+    </td>
+  );
+
   return (
     <div>
       <Header />
       <Link to="/pacientes">← Voltar</Link>
 
-      <h2 style={{ marginTop: '20px' }}>Agenda</h2>
+      <h2 style={{ marginTop: '20px' }}>{veTodos ? 'Agenda' : 'Minha agenda'}</h2>
 
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: '10px', marginBottom: '16px', flexWrap: 'wrap' }}>
-        <div>
-          <label htmlFor="agenda-filtro-profissional" style={{ display: 'block', fontWeight: 'bold', fontSize: '15px', marginBottom: '4px' }}>Profissional</label>
-          <select id="agenda-filtro-profissional" value={filtroProfissional} onChange={e => setFiltroProfissional(e.target.value)} style={{ padding: '8px', minWidth: '260px' }}>
-            <option value="">Todos os profissionais</option>
-            {profissionais.map(p => <option key={p.id} value={p.id}>{p.nome}{p.id === user?.id ? ' (eu)' : ''}</option>)}
-          </select>
-        </div>
+        {veTodos && (
+          <div>
+            <label htmlFor="agenda-filtro-profissional" style={{ display: 'block', fontWeight: 'bold', fontSize: '15px', marginBottom: '4px' }}>Profissional</label>
+            <select id="agenda-filtro-profissional" value={filtroProfissional} onChange={e => setFiltroProfissional(e.target.value)} style={{ padding: '8px', minWidth: '260px' }}>
+              <option value="">Todos os profissionais</option>
+              {profissionais.map(p => <option key={p.id} value={p.id}>{p.nome}{p.id === user?.id ? ' (eu)' : ''}</option>)}
+            </select>
+          </div>
+        )}
         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
           <button onClick={() => mudarDia(-1)} style={{ padding: '8px 12px', cursor: 'pointer' }}>← Dia anterior</button>
           <input type="date" aria-label="Dia da agenda" value={dataSelecionada} onChange={e => setDataSelecionada(e.target.value)} style={{ padding: '8px' }} />
@@ -347,107 +393,156 @@ export function AgendaPage({ pacientes }) {
             legenda={[{ cor: '#1d4ed8', texto: 'com pacientes' }, ...(horariosDoFiltro.length ? [{ cor: '#d1d5db', texto: 'não atende' }] : [])]} />
         </div>
 
-        <div style={{ backgroundColor: 'white', borderRadius: '8px', boxShadow: '0 1px 4px rgba(0,0,0,0.08)', overflow: 'hidden', minWidth: 0 }}>
-          <div style={{ padding: '12px 16px', borderBottom: '1px solid #e5e7eb' }}>
-            <strong>{rotuloLongo(dataSelecionada)}</strong>
-            <span style={{ marginLeft: '8px', color: '#6b7280', fontSize: '15px' }}>
-              {carregando ? '' : `${visiveis.length} agendamento${visiveis.length === 1 ? '' : 's'}${souEuNoFiltro ? ' na sua agenda' : (filtroProfissional ? ` de ${nomeProfissional(filtroProfissional)}` : '')}`}
-            </span>
-          </div>
-          {carregando ? (
-            <p style={{ padding: '20px', color: '#666' }}>Carregando...</p>
-          ) : visiveis.length === 0 ? (
-            <p style={{ padding: '20px', color: '#666' }}>Nenhum agendamento para este dia.</p>
-          ) : (
-            <div style={{ overflowX: 'auto' }}>
-              {/* Colunas de largura fixa: um procedimento de nome longo quebra
-                  linha na própria coluna e o status fica sempre no lugar. */}
-              <table aria-label="Agendamentos do dia" style={{ width: '100%', minWidth: '860px', borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: '15px' }}>
-                <colgroup>
-                  <col style={{ width: '82px' }} />
-                  <col />
-                  <col />
-                  <col style={{ width: '17%' }} />
-                  <col style={{ width: '135px' }} />
-                  <col style={{ width: '230px' }} />
-                </colgroup>
-                <thead>
-                  <tr>
-                    <th style={cabecalho}>Horário</th>
-                    <th style={cabecalho}>Paciente</th>
-                    <th style={cabecalho}>Procedimento</th>
-                    <th style={cabecalho}>Profissional</th>
-                    <th style={cabecalho}>Status</th>
-                    <th style={cabecalho}>Ações</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visiveis.map(ag => {
-                    const status = statusExibido(ag, { hoje: hojeISO, agoraMin });
-                    const ocupado = processandoId === ag.id;
-                    const encerrado = ['Cancelado', 'Faltou', 'Remarcado'].includes(ag.status);
-                    return (
-                      <React.Fragment key={ag.id}>
-                        <tr style={{ opacity: encerrado ? 0.65 : 1 }}>
-                          <td style={{ ...celula, fontWeight: 'bold' }}>{ag.hora.slice(0, 5)}</td>
-                          <td style={celula}>
-                            <Link to={`/pacientes?editar=${ag.pacienteId}`} title="Abrir o cadastro do paciente" style={{ color: '#1d4ed8', fontWeight: 'bold' }}>
-                              {nomePaciente(ag.pacienteId)}
-                            </Link>
-                            {ag.observacoes && <div style={{ fontSize: '13px', color: '#6b7280' }}>{ag.observacoes}</div>}
-                          </td>
-                          <td style={celula}>
-                            {nomeProcedimento(ag)}
-                            <div style={{ fontSize: '13px', color: '#6b7280' }}>{nomeConvenio(ag)} · {ag.duracaoMin} min</div>
-                          </td>
-                          <td style={celula}>{nomeProfissional(ag.medicoId)}</td>
-                          <td style={celula}>
-                            <span data-status={ag.status} style={{ display: 'inline-block', backgroundColor: status.cor, color: 'white', padding: '3px 10px', borderRadius: '12px', fontSize: '14px', fontWeight: 'bold', whiteSpace: 'nowrap' }}>
-                              {status.rotulo}
-                            </span>
-                            {ag.status === 'Remarcado' && remarcadoPara(ag) && <div style={{ fontSize: '12px', color: '#6b7280', marginTop: '2px' }}>{remarcadoPara(ag)}</div>}
-                          </td>
-                          <td style={celula}>
-                            <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
-                              {podeAtender && ['Agendado', 'Confirmado', 'Aguardando', 'Em atendimento'].includes(ag.status) && (
-                                <Link to={`/prontuario/${ag.pacienteId}`} style={{ ...botaoAcao, backgroundColor: '#007bff', borderColor: '#007bff', color: 'white', textDecoration: 'none' }}>
-                                  Atender
-                                </Link>
-                              )}
-                              {podeEditarAgenda && (PROXIMOS_STATUS[ag.status] || []).map(s => (
-                                <button key={s} onClick={() => mudarStatus(ag, s)} disabled={ocupado} aria-label={`${ACAO_PARA_STATUS[s] || s}: ${nomePaciente(ag.pacienteId)}`}
-                                  style={{ ...botaoAcao, cursor: ocupado ? 'not-allowed' : 'pointer', opacity: ocupado ? 0.5 : 1 }}>
-                                  {ACAO_PARA_STATUS[s] || s}
-                                </button>
-                              ))}
-                              {podeEditarAgenda && PODE_REMARCAR.includes(ag.status) && (
-                                <button onClick={() => setRemarcandoId(remarcandoId === ag.id ? null : ag.id)} disabled={ocupado} aria-expanded={remarcandoId === ag.id}
-                                  aria-label={`Remarcar: ${nomePaciente(ag.pacienteId)}`}
-                                  style={{ ...botaoAcao, borderColor: '#fcd34d', backgroundColor: '#fffbeb', cursor: 'pointer' }}>
-                                  Remarcar
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                        {remarcandoId === ag.id && (
-                          <tr>
-                            <td colSpan={6} style={{ ...celula, backgroundColor: '#fefce8' }}>
-                              <RemarcarAgendamento ag={ag} nomePaciente={nomePaciente(ag.pacienteId)} profissionais={profissionais} pacientes={pacientes}
-                                onCancelar={() => setRemarcandoId(null)}
-                                onRemarcado={(novo) => {
-                                  setRemarcandoId(null);
-                                  toast.success(`Remarcado para ${novo.data.slice(8, 10)}/${novo.data.slice(5, 7)} às ${novo.hora.slice(0, 5)}.`);
-                                  carregar();
-                                }} />
+        <div style={{ minWidth: 0 }}>
+          <div style={{ backgroundColor: 'white', borderRadius: '8px', boxShadow: '0 1px 4px rgba(0,0,0,0.08)', overflow: 'hidden' }}>
+            <div style={{ padding: '12px 16px', borderBottom: '1px solid #e5e7eb' }}>
+              <strong>{rotuloLongo(dataSelecionada)}</strong>
+              <span style={{ marginLeft: '8px', color: '#6b7280', fontSize: '15px' }}>
+                {carregando ? '' : `${emAberto.length} a atender${souEuNoFiltro ? ' na sua agenda' : (filtroProfissional ? ` de ${nomeProfissional(filtroProfissional)}` : '')}`}
+              </span>
+            </div>
+            {carregando ? (
+              <p style={{ padding: '20px', color: '#666' }}>Carregando...</p>
+            ) : emAberto.length === 0 ? (
+              <p style={{ padding: '20px', color: '#666' }}>{atendidos.length ? 'Nenhum paciente a atender neste dia.' : 'Nenhum agendamento para este dia.'}</p>
+            ) : (
+              <div style={{ overflowX: 'auto' }}>
+                {/* Colunas de largura fixa: um procedimento de nome longo quebra
+                    linha na própria coluna e o status fica sempre no lugar. */}
+                <table aria-label="Agendamentos do dia" style={{ width: '100%', minWidth: '860px', borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: '15px' }}>
+                  <colgroup>
+                    <col style={{ width: '82px' }} />
+                    <col />
+                    <col />
+                    <col style={{ width: '17%' }} />
+                    <col style={{ width: '135px' }} />
+                    <col style={{ width: '230px' }} />
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th style={cabecalho}>Horário</th>
+                      <th style={cabecalho}>Paciente</th>
+                      <th style={cabecalho}>Procedimento</th>
+                      <th style={cabecalho}>Profissional</th>
+                      <th style={cabecalho}>Status</th>
+                      <th style={cabecalho}>Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {emAberto.map(ag => {
+                      const status = statusExibido(ag, { hoje: hojeISO, agoraMin });
+                      const ocupado = processandoId === ag.id;
+                      const encerrado = ['Cancelado', 'Faltou', 'Remarcado'].includes(ag.status);
+                      return (
+                        <React.Fragment key={ag.id}>
+                          <tr style={{ opacity: encerrado ? 0.65 : 1 }}>
+                            <td style={{ ...celula, fontWeight: 'bold' }}>{ag.hora.slice(0, 5)}</td>
+                            {celulaPaciente(ag)}
+                            {celulaProcedimento(ag)}
+                            <td style={celula}>{nomeProfissional(ag.medicoId)}</td>
+                            <td style={celula}>
+                              <span data-status={ag.status} style={{ display: 'inline-block', backgroundColor: status.cor, color: 'white', padding: '3px 10px', borderRadius: '12px', fontSize: '14px', fontWeight: 'bold', whiteSpace: 'nowrap' }}>
+                                {status.rotulo}
+                              </span>
+                              {ag.status === 'Remarcado' && remarcadoPara(ag) && <div style={{ fontSize: '12px', color: '#6b7280', marginTop: '2px' }}>{remarcadoPara(ag)}</div>}
+                            </td>
+                            <td style={celula}>
+                              <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
+                                {atende && PODE_INICIAR.includes(ag.status) && (
+                                  <button onClick={() => iniciarAtendimento(ag)} disabled={ocupado} aria-label={`Iniciar atendimento: ${nomePaciente(ag.pacienteId)}`}
+                                    style={{ ...botaoAcao, backgroundColor: '#007bff', borderColor: '#007bff', color: 'white', fontWeight: 'bold', cursor: ocupado ? 'wait' : 'pointer' }}>
+                                    Iniciar atendimento
+                                  </button>
+                                )}
+                                {atende && ag.status === 'Em atendimento' && (
+                                  <button onClick={() => abrirProntuario(ag)} aria-label={`Continuar atendimento: ${nomePaciente(ag.pacienteId)}`}
+                                    style={{ ...botaoAcao, backgroundColor: '#7c3aed', borderColor: '#7c3aed', color: 'white', fontWeight: 'bold', cursor: 'pointer' }}>
+                                    Continuar atendimento
+                                  </button>
+                                )}
+                                {fazRecepcao && proximosDaRecepcao(ag.status).map(s => (
+                                  <button key={s} onClick={() => mudarStatus(ag, s)} disabled={ocupado} aria-label={`${ACAO_PARA_STATUS[s] || s}: ${nomePaciente(ag.pacienteId)}`}
+                                    style={{ ...botaoAcao, cursor: ocupado ? 'not-allowed' : 'pointer', opacity: ocupado ? 0.5 : 1 }}>
+                                    {ACAO_PARA_STATUS[s] || s}
+                                  </button>
+                                ))}
+                                {fazRecepcao && PODE_REMARCAR.includes(ag.status) && (
+                                  <button onClick={() => setRemarcandoId(remarcandoId === ag.id ? null : ag.id)} disabled={ocupado} aria-expanded={remarcandoId === ag.id}
+                                    aria-label={`Remarcar: ${nomePaciente(ag.pacienteId)}`}
+                                    style={{ ...botaoAcao, borderColor: '#fcd34d', backgroundColor: '#fffbeb', cursor: 'pointer' }}>
+                                    Remarcar
+                                  </button>
+                                )}
+                              </div>
                             </td>
                           </tr>
-                        )}
-                      </React.Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
+                          {remarcandoId === ag.id && (
+                            <tr>
+                              <td colSpan={6} style={{ ...celula, backgroundColor: '#fefce8' }}>
+                                <RemarcarAgendamento ag={ag} nomePaciente={nomePaciente(ag.pacienteId)} profissionais={profissionais} pacientes={pacientes}
+                                  onCancelar={() => setRemarcandoId(null)}
+                                  onRemarcado={(novo) => {
+                                    setRemarcandoId(null);
+                                    toast.success(`Remarcado para ${novo.data.slice(8, 10)}/${novo.data.slice(5, 7)} às ${novo.hora.slice(0, 5)}.`);
+                                    carregar();
+                                  }} />
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Atendidos do dia, à parte: o profissional reabre o prontuário daqui. */}
+          {!carregando && atendidos.length > 0 && (
+            <div style={{ backgroundColor: 'white', borderRadius: '8px', boxShadow: '0 1px 4px rgba(0,0,0,0.08)', overflow: 'hidden', marginTop: '16px' }}>
+              <div style={{ padding: '12px 16px', borderBottom: '1px solid #e5e7eb', backgroundColor: '#f0fdf4' }}>
+                <strong style={{ color: '#166534' }}>✓ Atendidos</strong>
+                <span style={{ marginLeft: '8px', color: '#6b7280', fontSize: '15px' }}>{atendidos.length} paciente{atendidos.length === 1 ? '' : 's'}</span>
+              </div>
+              <div style={{ overflowX: 'auto' }}>
+                <table aria-label="Pacientes atendidos" style={{ width: '100%', minWidth: '720px', borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: '15px' }}>
+                  <colgroup>
+                    <col style={{ width: '82px' }} />
+                    <col />
+                    <col />
+                    <col style={{ width: '17%' }} />
+                    <col style={{ width: atende ? '170px' : '0' }} />
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th style={cabecalho}>Horário</th>
+                      <th style={cabecalho}>Paciente</th>
+                      <th style={cabecalho}>Procedimento</th>
+                      <th style={cabecalho}>Profissional</th>
+                      <th style={cabecalho}>{atende ? 'Prontuário' : ''}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {atendidos.map(ag => (
+                      <tr key={ag.id}>
+                        <td style={{ ...celula, fontWeight: 'bold' }}>{ag.hora.slice(0, 5)}</td>
+                        {celulaPaciente(ag)}
+                        {celulaProcedimento(ag)}
+                        <td style={celula}>{nomeProfissional(ag.medicoId)}</td>
+                        <td style={celula}>
+                          {atende && (
+                            <Link to={`/prontuario/${ag.pacienteId}`} aria-label={`Abrir prontuário: ${nomePaciente(ag.pacienteId)}`}
+                              style={{ ...botaoAcao, display: 'inline-block', color: '#1d4ed8', textDecoration: 'none' }}>
+                              Abrir prontuário
+                            </Link>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>

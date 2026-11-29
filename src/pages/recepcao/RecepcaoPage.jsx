@@ -12,7 +12,8 @@ import { descontoEmReais, textoDesconto, FORMAS_PAGAMENTO } from '../financeiro/
 import { usuariosService } from '../../services/usuarios.service';
 import { comTimeout } from '../../utils/comTimeout';
 import { usePacientesPorIds } from '../../hooks/usePacientesCache';
-import { STATUS_CORES, PROXIMOS_STATUS, NovoAgendamentoForm } from '../agenda/AgendaPages';
+import { STATUS_CORES, NovoAgendamentoForm } from '../agenda/AgendaPages';
+import { proximosDaRecepcao } from '../agenda/statusAgenda';
 import { SeletorProcedimento, useCatalogo, useConvenios } from '../agenda/SeletorProcedimento';
 
 // Mesma agenda que AgendaPage, mas recortada para o fluxo de check-in da
@@ -265,7 +266,7 @@ export function RecepcaoPage({ pacientes }) {
                   <span style={{ backgroundColor: STATUS_CORES[ag.status] || '#6b7280', color: 'white', padding: '4px 10px', borderRadius: '12px', fontSize: '16px', fontWeight: 'bold' }}>
                     {ag.status}
                   </span>
-                  {(PROXIMOS_STATUS[ag.status] || []).map(s => (
+                  {proximosDaRecepcao(ag.status).map(s => (
                     <button
                       key={s}
                       onClick={() => mudarStatus(ag, s)}

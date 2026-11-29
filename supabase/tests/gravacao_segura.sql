@@ -6,10 +6,12 @@ BEGIN;
 SELECT set_config('pep.leitura_clinica', 'sim', true);
 INSERT INTO auth.users (id, email) VALUES
  ('ec000000-0000-4000-8000-000000000001', 'recepcao-gs@example.invalid'),
- ('ec000000-0000-4000-8000-000000000002', 'financeiro-gs@example.invalid');
+ ('ec000000-0000-4000-8000-000000000002', 'financeiro-gs@example.invalid'),
+ ('ec000000-0000-4000-8000-000000000003', 'medica-gs@example.invalid');
 SET LOCAL session_replication_role = replica;
 UPDATE public.perfis SET ativo = true, funcao = 'Recepcionista', nome = 'Recepção fictícia' WHERE id = 'ec000000-0000-4000-8000-000000000001';
 UPDATE public.perfis SET ativo = true, funcao = 'Financeiro', nome = 'Financeiro fictício' WHERE id = 'ec000000-0000-4000-8000-000000000002';
+UPDATE public.perfis SET ativo = true, funcao = 'Médico', nome = 'Médica fictícia' WHERE id = 'ec000000-0000-4000-8000-000000000003';
 SET LOCAL session_replication_role = origin;
 INSERT INTO public.pacientes (id, nome) VALUES ('ec000000-0000-4000-8000-000000000010', 'Paciente gravação segura');
 
@@ -63,6 +65,9 @@ BEGIN
   PERFORM pg_temp.assert_ok(pg_temp.erro(format('UPDATE public.agendamentos SET status = %L WHERE id = %L', 'Realizado', ag)) = '22023',
     'Confirmado → Realizado não é permitido');
   UPDATE public.agendamentos SET status = 'Aguardando' WHERE id = ag;
+  PERFORM pg_temp.assert_ok(pg_temp.erro(format('UPDATE public.agendamentos SET status = %L WHERE id = %L', 'Em atendimento', ag)) = '42501',
+    'Recepção não inicia o atendimento');
+  PERFORM pg_temp.como('ec000000-0000-4000-8000-000000000003');
   UPDATE public.agendamentos SET status = 'Em atendimento' WHERE id = ag;
   UPDATE public.agendamentos SET status = 'Realizado' WHERE id = ag;
   PERFORM pg_temp.assert_ok(pg_temp.erro(format('UPDATE public.agendamentos SET observacoes = %L WHERE id = %L', 'depois', ag)) = '22023',

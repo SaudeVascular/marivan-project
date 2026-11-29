@@ -26,12 +26,19 @@ export const PROXIMOS_STATUS = {
 
 export const PODE_REMARCAR = ['Agendado', 'Confirmado', 'Aguardando'];
 
+// O que a Recepção pode marcar (migração 60): iniciar e concluir o
+// atendimento é do profissional de saúde.
+export const STATUS_DA_RECEPCAO = ['Confirmado', 'Aguardando', 'Cancelado', 'Faltou'];
+export const proximosDaRecepcao = (status) => (PROXIMOS_STATUS[status] || []).filter(s => STATUS_DA_RECEPCAO.includes(s));
+
+// Profissional: inicia o atendimento (passando por Aguardando, se a
+// chegada não foi registrada) e continua o que já começou.
+export const PODE_INICIAR = ['Agendado', 'Confirmado', 'Aguardando'];
+
 // Nome do botão que leva a cada status, na lista da Agenda.
 export const ACAO_PARA_STATUS = {
   'Confirmado': 'Confirmar',
   'Aguardando': 'Chegou',
-  'Em atendimento': 'Iniciar atendimento',
-  'Realizado': 'Concluir',
   'Cancelado': 'Cancelou',
   'Faltou': 'Faltou',
 };

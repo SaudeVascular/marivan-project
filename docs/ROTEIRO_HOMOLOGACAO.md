@@ -71,6 +71,10 @@ Ferramentas do desenvolvedor → Rede → "Off-line".
 | 5.15 | Agenda do dia: escolher um médico no filtro **Profissional** | Lista e calendário só com os pacientes dele; colunas Horário, Paciente, Procedimento, Profissional, Status |
 | 5.16 | Paciente marcado há mais de 10 minutos sem chegar | Status "Atrasado"; **Chegou** muda para "Aguardando" |
 | 5.17 | **Remarcar** um paciente para outro dia | No dia original fica "Remarcou"; no novo dia aparece como Agendado |
+| 5.18 | Como Recepção, na Agenda | Botões só Confirmar, Chegou, Cancelou, Faltou e Remarcar — nada de iniciar ou concluir atendimento |
+| 5.19 | Como Médico: **Iniciar atendimento**, escrever e **Finalizar e Assinar** | Abre o prontuário; ao assinar volta para a Agenda e o paciente passa para a lista **Atendidos** |
+| 5.20 | Como Médico, em **Atendidos**, **Abrir prontuário** | Abre o prontuário do paciente de novo |
+| 5.21 | Como Médico, procurar o filtro de profissional | Não existe: a tela é "Minha agenda", só com os pacientes dele |
 
 ## 6. Backup e restauração (com quem administra a Supabase)
 

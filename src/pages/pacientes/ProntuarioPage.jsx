@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { CONSELHO_POR_FUNCAO, podeEmitir } from '../../constants/roles';
 import { usePacienteAtual } from '../../hooks/usePacienteAtual';
@@ -49,6 +49,9 @@ function statusSalvamento({ autoSalvo, pendente, localEm }) {
 function ProntuarioConteudo({ pacientes, setPacientes }) {
   const toast = useToast();
   const { user, funcaoClinicaEfetiva } = useAuth();
+  // Aberto pelo "Iniciar atendimento" da Agenda: ao assinar, volta para ela.
+  const navigate = useNavigate();
+  const veioDaAgenda = Boolean(useLocation().state?.daAgenda);
   // Papel efetivo (migração 30): também vale para Administrador com
   // papel_clinico_administrador='Enfermeiro(a)' concedido — sem isso, essa
   // conta veria a tela de Médico e teria a gravação recusada pelo banco.
@@ -365,6 +368,10 @@ function ProntuarioConteudo({ pacientes, setPacientes }) {
         setAtendimentoAtual('');
         definirRascunho(null, null);
         setRascunhoRestaurado(false);
+        if (veioDaAgenda && !automatico) {
+          toast.success('Atendimento assinado.');
+          navigate('/agenda');
+        }
       } else {
         definirRascunho(salvo.id, salvo.versao);
         // O texto mais recente, não o enviado: o que foi digitado durante a

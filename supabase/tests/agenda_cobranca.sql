@@ -90,6 +90,7 @@ BEGIN
   INSERT INTO public.agendamentos (paciente_id, data, hora, created_by)
     VALUES (pac, hoje, '11:00', 'ee000000-0000-4000-8000-000000000002') RETURNING id INTO ag_sem_proc;
   UPDATE public.agendamentos SET status = 'Aguardando' WHERE id = ag_sem_proc;
+  PERFORM pg_temp.como(medica); -- iniciar e concluir é do profissional (migração 60)
   UPDATE public.agendamentos SET status = 'Em atendimento' WHERE id = ag_sem_proc;
   UPDATE public.agendamentos SET status = 'Realizado' WHERE id = ag_sem_proc;
   c := pg_temp.cobranca(ag_sem_proc);

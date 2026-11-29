@@ -169,8 +169,9 @@ test('Médico e Recepção entram pela Agenda; o médico vê o calendário do m�
   await entrar(page, 'medico');
   await expect(page).toHaveURL(/\/agenda$/);
   const calendario = page.getByRole('region', { name: 'Calendário da agenda' });
-  const medicaId = sql("SELECT id FROM auth.users WHERE email = 'e2e-medico@example.invalid'");
-  await expect(page.getByLabel('Profissional')).toHaveValue(medicaId); // começa na própria agenda
+  // O médico só vê a própria agenda: sem escolher outro profissional.
+  await expect(page.getByRole('heading', { name: 'Minha agenda' })).toBeVisible();
+  await expect(page.getByLabel('Profissional')).toHaveCount(0);
   const dia = `${daqui3.slice(8, 10)}/${daqui3.slice(5, 7)}`;
   const celula = calendario.getByRole('button', { name: new RegExp(`${dia} — 1 paciente$`) });
   await expect(celula).toBeVisible();
@@ -214,9 +215,10 @@ test('dia da Recepção: lista em colunas, filtro por médico, Atrasado, Chegou 
   await expect(tabela.getByRole('row', { name: /E2E Paciente B/i })).toHaveCount(0);
   await expect(linhaA).toBeVisible();
 
-  // Chegou: Aguardando.
+  // Chegou: Aguardando. A Recepção não inicia nem conclui atendimento.
   await linhaA.getByRole('button', { name: /^Chegou/ }).click();
   await expect(linhaA.getByRole('cell').nth(4)).toHaveText('Aguardando');
+  await expect(tabela.getByRole('button', { name: /Iniciar atendimento|Concluir/ })).toHaveCount(0);
 
   // Remarcar para daqui a 7 dias, às 10:00, pelos campos do painel.
   const daqui7 = sql(`SELECT ((now() AT TIME ZONE 'America/Sao_Paulo')::date + 7)::text`);
@@ -234,4 +236,31 @@ test('dia da Recepção: lista em colunas, filtro por médico, Atrasado, Chegou 
   await expect(page).toHaveURL(/\/pacientes$/);
   await expect(page.getByText('Editar Paciente')).toBeVisible();
   await expect(page.getByPlaceholder('Digite o nome completo')).toHaveValue(/E2E Paciente A/i);
+});
+
+test('médico inicia o atendimento pela agenda, assina, volta para a agenda e reabre pelo Atendidos', async ({ page }) => {
+  const a = idPaciente('E2E Paciente A');
+  limparAtendimentos(a);
+  const hoje = sql(`SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date::text`);
+  sql(`INSERT INTO public.agendamentos (paciente_id, medico_id, data, hora)
+       SELECT '${a}', u.id, DATE '${hoje}', '00:05' FROM auth.users u WHERE u.email = 'e2e-medico@example.invalid'`);
+
+  await entrar(page, 'medico');
+  const tabela = page.getByRole('table', { name: 'Agendamentos do dia' });
+  const linha = tabela.getByRole('row', { name: /E2E Paciente A/i });
+  await expect(linha.getByRole('button', { name: /^Chegou|^Confirmar|^Remarcar/ })).toHaveCount(0); // é da Recepção
+  await linha.getByRole('button', { name: /^Iniciar atendimento/ }).click();
+  await expect(page).toHaveURL(new RegExp('/prontuario/' + a));
+  expect(sql(`SELECT status FROM public.agendamentos WHERE paciente_id = '${a}'`)).toBe('Em atendimento');
+
+  await page.getByPlaceholder(/História clínica/).fill('Atendimento iniciado pela agenda.');
+  await page.getByRole('button', { name: /Finalizar e Assinar/ }).click();
+  await expect(page).toHaveURL(/\/agenda$/);
+  await expect.poll(() => sql(`SELECT status FROM public.agendamentos WHERE paciente_id = '${a}'`), { timeout: 15000 }).toBe('Realizado');
+
+  const atendidos = page.getByRole('table', { name: 'Pacientes atendidos' });
+  await expect(atendidos.getByRole('row', { name: /E2E Paciente A/i })).toBeVisible();
+  await expect(tabela.getByRole('row', { name: /E2E Paciente A/i })).toHaveCount(0);
+  await atendidos.getByRole('link', { name: /Abrir prontuário/ }).click();
+  await expect(page).toHaveURL(new RegExp('/prontuario/' + a));
 });

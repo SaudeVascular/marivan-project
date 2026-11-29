@@ -81,6 +81,7 @@ BEGIN
 
   -- Concluir o atendimento não cria outra cobrança.
   UPDATE public.agendamentos SET status = 'Aguardando' WHERE id IN (ag_part, ag_conv);
+  PERFORM pg_temp.como('ed000000-0000-4000-8000-000000000001'); -- iniciar e concluir é do profissional (migração 60)
   UPDATE public.agendamentos SET status = 'Em atendimento' WHERE id IN (ag_part, ag_conv);
   UPDATE public.agendamentos SET status = 'Realizado' WHERE id IN (ag_part, ag_conv);
   PERFORM pg_temp.assert_ok((pg_temp.cob(ag_part)).status = 'Pago' AND (pg_temp.cob(ag_part)).desconto = 30, 'a cobrança recebida continua a mesma');
