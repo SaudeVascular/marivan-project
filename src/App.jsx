@@ -20,7 +20,6 @@ import {
   SomenteFinanceiro,
   SomenteFinanceiroOuMedico,
   SomenteProducao,
-  SomenteRecepcao,
   SomenteEnfermagem,
 } from './components/guards';
 import { PacientesPage } from './pages/pacientes/PacientesPage';
@@ -36,7 +35,6 @@ import {
   DocumentoPage,
 } from './pages/documentos/DocumentosPages';
 import { AgendaPage } from './pages/agenda/AgendaPages';
-import { RecepcaoPage } from './pages/recepcao/RecepcaoPage';
 import {
   FinanceiroPage,
   ImprimirReciboPage,
@@ -202,13 +200,8 @@ function AppContent() {
       />
       <Route
         path="/recepcao"
-        element={
-          <ProtectedLayout>
-            <SomenteRecepcao>
-              <RecepcaoPage pacientes={pacientes} />
-            </SomenteRecepcao>
-          </ProtectedLayout>
-        }
+        // A página Recepção foi unida à Agenda: favoritos antigos vão para ela.
+        element={<Navigate to="/agenda" replace />}
       />
       <Route
         path="/enfermagem"

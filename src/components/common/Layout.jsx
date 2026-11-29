@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { useClinica } from '../../hooks/useClinica';
 import { calcularIdade } from '../../utils/formatters';
-import { FUNCOES_CLINICAS, FUNCOES_RECEPCAO, FUNCOES_FINANCEIRO } from '../../constants/roles';
+import { FUNCOES_CLINICAS, FUNCOES_FINANCEIRO } from '../../constants/roles';
 import { URL_LOGO_PEP } from '../../utils/logoPep';
 
 // Usa a logomarca cadastrada em Configurações da Clínica (logo_url); sem
@@ -145,7 +145,6 @@ export function Header() {
         <Link to="/minha-conta" style={linkCabecalho} title={user?.email ? `Conectado como ${user.email}` : undefined}>👤 Minha conta</Link>
         <Link to="/pacientes" style={linkCabecalho}>🧑‍🤝‍🧑 Pacientes</Link>
         <Link to="/agenda" style={linkCabecalho}>📅 Agenda</Link>
-        {FUNCOES_RECEPCAO.includes(funcao) && <Link to="/recepcao" style={linkCabecalho}>🛎️ Recepção</Link>}
         {(funcao === 'Enfermeiro(a)' || (funcao === 'Administrador' && temAcessoClinico)) && (
           <Link to="/enfermagem" style={linkCabecalho}>🩺 Enfermagem</Link>
         )}

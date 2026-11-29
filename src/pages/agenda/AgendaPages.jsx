@@ -1,4 +1,4 @@
-import { dataLocalISO } from '../../utils/formatters';
+import { dataLocalISO, formatarMoeda } from '../../utils/formatters';
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
@@ -17,8 +17,9 @@ import { horariosService } from '../../services/horarios.service';
 import { conflito, diaDaSemana } from '../../utils/horariosAgenda';
 import { ACAO_PARA_STATUS, ATUALIZAR_AGENDA_MS, PODE_INICIAR, PODE_REMARCAR, PROXIMOS_STATUS, STATUS_CORES, proximosDaRecepcao, rotuloStatus, statusExibido } from './statusAgenda';
 import { RemarcarAgendamento } from './RemarcarAgendamento';
+import { AjustarProcedimento, ReceberPagamento, textoRecebido } from './PaineisRecepcao';
+import { cobrancasService } from '../../services/cobrancas.service';
 
-// Reexportados: a Recepção importa daqui.
 export { STATUS_CORES, PROXIMOS_STATUS };
 
 export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, medicoPadrao = '', userId, onCriado, onCancelar }) {
@@ -216,7 +217,12 @@ export function AgendaPage({ pacientes }) {
   const [erro, setErro] = React.useState('');
   const [mostrarForm, setMostrarForm] = React.useState(false);
   const [processandoId, setProcessandoId] = React.useState(null);
-  const [remarcandoId, setRemarcandoId] = React.useState(null);
+  // Painel aberto embaixo da linha: { id, tipo: 'remarcar' | 'ajustar' | 'receber' }.
+  const [painel, setPainel] = React.useState(null);
+  const alternarPainel = (ag, tipo) => setPainel(p => (p?.id === ag.id && p.tipo === tipo ? null : { id: ag.id, tipo }));
+  // O que já foi recebido em cada agendamento do dia (migração 54).
+  const [pagamentos, setPagamentos] = React.useState({});
+  const [erroPagamentos, setErroPagamentos] = React.useState(false);
   // "Atrasado" depende da hora: o relógio anda junto com a atualização automática.
   const [agoraMin, setAgoraMin] = React.useState(agoraEmMinutos);
   // Calendário do mês: agendamentos ativos das 6 semanas visíveis.
@@ -236,7 +242,12 @@ export function AgendaPage({ pacientes }) {
       .then(lista => { if (diaAtual.current === dia) { setAgendamentos(lista); setErro(''); } })
       .catch(err => { if (!silencioso) setErro(err.message || 'Erro ao carregar agenda.'); })
       .finally(() => { if (!silencioso) setCarregando(false); });
-  }, [dataSelecionada]);
+    if (fazRecepcao) {
+      cobrancasService.pagamentosDoDia(dia)
+        .then(lista => { if (diaAtual.current === dia) { setPagamentos(Object.fromEntries(lista.map(p => [p.agendamentoId, p]))); setErroPagamentos(false); } })
+        .catch(() => { if (!silencioso) { setPagamentos({}); setErroPagamentos(true); } });
+    }
+  }, [dataSelecionada, fazRecepcao]);
 
   const carregarMes = React.useCallback(() => {
     agendamentosService.listarPeriodo(inicioGrade, fimGrade).then(setDoMes).catch(() => {});
@@ -286,6 +297,15 @@ export function AgendaPage({ pacientes }) {
 
   const abrirProntuario = (ag) => navigate(`/prontuario/${ag.pacienteId}`);
 
+  // Particular: sem convênio, ou o convênio "Particular". Convênio quem
+  // paga é a operadora — a Recepção não recebe.
+  const ehParticular = (ag) => !ag.convenioId || !!convenios.find(c => c.id === ag.convenioId)?.particular;
+  const valorTabela = (ag) => catalogo.find(p => p.id === ag.procedimentoId)?.valor ?? null;
+  // Recebe depois que o paciente chegou (antes, ele nem está na clínica).
+  const podeReceber = (ag) => fazRecepcao && ehParticular(ag) && ['Aguardando', 'Em atendimento', 'Realizado'].includes(ag.status)
+    && pagamentos[ag.id]?.status !== 'Pago';
+  const podeAjustar = (ag) => fazRecepcao && ['Agendado', 'Confirmado', 'Aguardando', 'Em atendimento'].includes(ag.status);
+
   // Iniciar atendimento: Em atendimento (passando por Aguardando se a
   // chegada não foi registrada) e abre o prontuário. Ao assinar, o
   // prontuário volta para a Agenda.
@@ -333,6 +353,12 @@ export function AgendaPage({ pacientes }) {
       <Link to={`/pacientes?editar=${ag.pacienteId}`} title="Abrir o cadastro do paciente" style={{ color: '#1d4ed8', fontWeight: 'bold' }}>
         {nomePaciente(ag.pacienteId)}
       </Link>
+      {fazRecepcao && (() => {
+        const telefone = pacientes.find(p => p.id === ag.pacienteId)?.telefone;
+        return telefone
+          ? <div style={{ fontSize: '13px' }}><a href={`tel:${telefone.replace(/\D/g, '')}`} style={{ color: '#0369a1', textDecoration: 'none' }}>📞 {telefone}</a></div>
+          : null;
+      })()}
       {ag.observacoes && <div style={{ fontSize: '13px', color: '#6b7280' }}>{ag.observacoes}</div>}
     </td>
   );
@@ -340,8 +366,66 @@ export function AgendaPage({ pacientes }) {
     <td style={celula}>
       {nomeProcedimento(ag)}
       <div style={{ fontSize: '13px', color: '#6b7280' }}>{nomeConvenio(ag)} · {ag.duracaoMin} min</div>
+      {fazRecepcao && pagamentos[ag.id]?.status === 'Pago' && <div style={{ fontSize: '13px', color: '#065f46', fontWeight: 'bold' }}>{textoRecebido(pagamentos[ag.id])}</div>}
     </td>
   );
+  // Botões da Recepção para ajustar o procedimento e receber.
+  const botoesDoBalcao = (ag, ocupado) => (
+    <>
+      {podeAjustar(ag) && (
+        <button onClick={() => alternarPainel(ag, 'ajustar')} disabled={ocupado} aria-expanded={painel?.id === ag.id && painel.tipo === 'ajustar'}
+          aria-label={`Ajustar procedimento: ${nomePaciente(ag.pacienteId)}`} style={{ ...botaoAcao, cursor: 'pointer' }}>
+          Ajustar procedimento
+        </button>
+      )}
+      {podeReceber(ag) && (
+        <button onClick={() => alternarPainel(ag, 'receber')} disabled={ocupado || erroPagamentos} aria-expanded={painel?.id === ag.id && painel.tipo === 'receber'}
+          aria-label={`Receber: ${nomePaciente(ag.pacienteId)}`} title={erroPagamentos ? 'Não foi possível ver o que já foi recebido — recarregue a página' : undefined}
+          style={{ ...botaoAcao, backgroundColor: '#ecfdf5', borderColor: '#6ee7b7', color: '#065f46', fontWeight: 'bold', cursor: 'pointer' }}>
+          💵 Receber
+        </button>
+      )}
+    </>
+  );
+  // Linha extra com o painel aberto (remarcar, ajustar ou receber).
+  const linhaDoPainel = (ag, colunas) => {
+    if (painel?.id !== ag.id) return null;
+    const nome = nomePaciente(ag.pacienteId);
+    const fundo = { remarcar: '#fefce8', ajustar: '#f8fafc', receber: '#f0fdf4' }[painel.tipo];
+    return (
+      <tr>
+        <td colSpan={colunas} style={{ ...celula, backgroundColor: fundo }}>
+          {painel.tipo === 'remarcar' && (
+            <RemarcarAgendamento ag={ag} nomePaciente={nome} profissionais={profissionais} pacientes={pacientes}
+              onCancelar={() => setPainel(null)}
+              onRemarcado={(novo) => {
+                setPainel(null);
+                toast.success(`Remarcado para ${novo.data.slice(8, 10)}/${novo.data.slice(5, 7)} às ${novo.hora.slice(0, 5)}.`);
+                carregar();
+              }} />
+          )}
+          {painel.tipo === 'ajustar' && (
+            <AjustarProcedimento ag={ag} nomePaciente={nome} convenios={convenios}
+              onFechar={() => setPainel(null)}
+              onSalvo={(atualizado) => { setAgendamentos(prev => prev.map(a => a.id === ag.id ? atualizado : a)); setPainel(null); }}
+              onConflito={(err) => { toast.warning(err.message); setPainel(null); carregar(); }}
+              onErro={(err) => toast.error('Erro ao ajustar o procedimento: ' + err.message)} />
+          )}
+          {painel.tipo === 'receber' && (
+            <ReceberPagamento ag={ag} nomePaciente={nome} valor={valorTabela(ag)}
+              onFechar={() => setPainel(null)}
+              onAjustar={() => setPainel({ id: ag.id, tipo: 'ajustar' })}
+              onRecebido={(r) => {
+                setPagamentos(prev => ({ ...prev, [ag.id]: { agendamentoId: ag.id, cobrancaId: r.cobrancaId, status: 'Pago', valor: r.valor, desconto: r.desconto, formaPagamento: r.formaPagamento } }));
+                setPainel(null);
+                toast.success(`Recebido ${formatarMoeda(r.valorPago)} (${r.formaPagamento}).`);
+              }}
+              onErro={(err) => toast.error('Não foi possível registrar o pagamento: ' + err.message)} />
+          )}
+        </td>
+      </tr>
+    );
+  };
 
   return (
     <div>
@@ -422,7 +506,7 @@ export function AgendaPage({ pacientes }) {
                     <col />
                     <col style={{ width: '17%' }} />
                     <col style={{ width: '135px' }} />
-                    <col style={{ width: '230px' }} />
+                    <col style={{ width: fazRecepcao ? '270px' : '230px' }} />
                   </colgroup>
                   <thead>
                     <tr>
@@ -473,28 +557,17 @@ export function AgendaPage({ pacientes }) {
                                   </button>
                                 ))}
                                 {fazRecepcao && PODE_REMARCAR.includes(ag.status) && (
-                                  <button onClick={() => setRemarcandoId(remarcandoId === ag.id ? null : ag.id)} disabled={ocupado} aria-expanded={remarcandoId === ag.id}
+                                  <button onClick={() => alternarPainel(ag, 'remarcar')} disabled={ocupado} aria-expanded={painel?.id === ag.id && painel.tipo === 'remarcar'}
                                     aria-label={`Remarcar: ${nomePaciente(ag.pacienteId)}`}
                                     style={{ ...botaoAcao, borderColor: '#fcd34d', backgroundColor: '#fffbeb', cursor: 'pointer' }}>
                                     Remarcar
                                   </button>
                                 )}
+                                {botoesDoBalcao(ag, ocupado)}
                               </div>
                             </td>
                           </tr>
-                          {remarcandoId === ag.id && (
-                            <tr>
-                              <td colSpan={6} style={{ ...celula, backgroundColor: '#fefce8' }}>
-                                <RemarcarAgendamento ag={ag} nomePaciente={nomePaciente(ag.pacienteId)} profissionais={profissionais} pacientes={pacientes}
-                                  onCancelar={() => setRemarcandoId(null)}
-                                  onRemarcado={(novo) => {
-                                    setRemarcandoId(null);
-                                    toast.success(`Remarcado para ${novo.data.slice(8, 10)}/${novo.data.slice(5, 7)} às ${novo.hora.slice(0, 5)}.`);
-                                    carregar();
-                                  }} />
-                              </td>
-                            </tr>
-                          )}
+                          {linhaDoPainel(ag, 6)}
                         </React.Fragment>
                       );
                     })}
@@ -519,7 +592,7 @@ export function AgendaPage({ pacientes }) {
                     <col />
                     <col style={{ width: '17%' }} />
                     <col style={{ width: '135px' }} />
-                    <col style={{ width: atende ? '170px' : '0' }} />
+                    <col style={{ width: atende || fazRecepcao ? '200px' : '0' }} />
                   </colgroup>
                   <thead>
                     <tr>
@@ -528,12 +601,13 @@ export function AgendaPage({ pacientes }) {
                       <th style={cabecalho}>Procedimento</th>
                       <th style={cabecalho}>Profissional</th>
                       <th style={cabecalho}>Status</th>
-                      <th style={cabecalho}>{atende ? 'Prontuário' : ''}</th>
+                      <th style={cabecalho}>{atende || fazRecepcao ? 'Ações' : ''}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {atendidos.map(ag => (
-                      <tr key={ag.id}>
+                      <React.Fragment key={ag.id}>
+                      <tr>
                         <td style={{ ...celula, fontWeight: 'bold' }}>{ag.hora.slice(0, 5)}</td>
                         {celulaPaciente(ag)}
                         {celulaProcedimento(ag)}
@@ -544,14 +618,19 @@ export function AgendaPage({ pacientes }) {
                           </span>
                         </td>
                         <td style={celula}>
+                          <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
                           {atendeEste(ag) && (
                             <Link to={`/prontuario/${ag.pacienteId}`} aria-label={`Abrir prontuário: ${nomePaciente(ag.pacienteId)}`}
                               style={{ ...botaoAcao, display: 'inline-block', color: '#1d4ed8', textDecoration: 'none' }}>
                               Abrir prontuário
                             </Link>
                           )}
+                          {botoesDoBalcao(ag, processandoId === ag.id)}
+                          </div>
                         </td>
                       </tr>
+                      {linhaDoPainel(ag, 6)}
+                      </React.Fragment>
                     ))}
                   </tbody>
                 </table>

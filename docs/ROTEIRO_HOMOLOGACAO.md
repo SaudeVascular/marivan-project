@@ -64,18 +64,19 @@ Ferramentas do desenvolvedor → Rede → "Off-line".
 | 5.8 | Agendar e atender um paciente de cada profissional | A cobrança pendente traz o repasse do profissional e do tipo do procedimento |
 | 5.9 | Como profissional, Relatório de produção do mês; trocar para intervalo de dias; imprimir | Só a própria produção; o papel traz o cabeçalho da clínica e o período |
 | 5.10 | Como Administrador, relatório de todos e depois de um profissional e de um procedimento | Totais por profissional e por procedimento conferem com a lista; "Fica para a clínica" = produção − repasse |
-| 5.11 | Recepção: paciente particular do dia → **Receber**, desconto de 10% e PIX | Mostra "Recebido R$ …"; no Financeiro, desconto R$ e %, valor pago e as partes da clínica e do profissional |
+| 5.11 | Recepção, na Agenda: paciente particular que chegou → **💵 Receber**, desconto de 10% e PIX | Mostra "Recebido R$ …"; no Financeiro, desconto R$ e %, valor pago e as partes da clínica e do profissional |
 | 5.12 | Financeiro: cobrança de convênio → **Receber** com glosa parcial | Recebido = valor − glosa; repasse calculado sobre o recebido |
 | 5.13 | Relatório de produção: trocar a visão (completo, só clínica, só profissional, por profissional, por especialidade, por tipo) | Cada visão traz as colunas certas e a soma no fim |
 | 5.14 | Entrar como Recepção e depois como Médico | Os dois abrem na Agenda; o médico já filtrado na própria agenda |
 | 5.15 | Agenda do dia: escolher um médico no filtro **Profissional** | Lista e calendário só com os pacientes dele; colunas Horário, Paciente, Procedimento, Profissional, Status |
 | 5.16 | Paciente marcado há mais de 10 minutos sem chegar | Status "Atrasado"; **Chegou** muda para "Aguardando" |
 | 5.17 | **Remarcar** um paciente para outro dia | No dia original fica "Remarcou"; no novo dia aparece como Agendado |
-| 5.18 | Como Recepção, na Agenda | Botões só Confirmar, Chegou, Cancelou, Faltou e Remarcar — nada de iniciar ou concluir atendimento |
+| 5.18 | Como Recepção, na Agenda | Botões Confirmar, Chegou, Cancelou, Faltou, Remarcar, Ajustar procedimento e (particular que chegou) Receber — nada de iniciar ou concluir atendimento |
 | 5.19 | Como Médico: **Iniciar atendimento**, escrever e **Finalizar e Assinar** | Abre o prontuário; ao assinar volta para a Agenda e o paciente passa para a lista **Atendidos** |
 | 5.20 | Como Médico, em **Atendidos**, **Abrir prontuário** | Abre o prontuário do paciente de novo |
 | 5.21 | Como Médico, procurar o filtro de profissional | Não existe: a tela é "Minha agenda", só com os pacientes dele |
 | 5.22 | Como Médico, assinar a consulta (aberta pela Agenda ou pela lista de pacientes) | Volta para a Agenda; o paciente vai para "Atendidos" com status Atendido, e a Recepção vê em até 10 s |
+| 5.24 | Como Recepção, abrir o endereço antigo /recepcao | Abre a Agenda; o menu não tem mais "Recepção" |
 | 5.23 | Como Administrador com papel clínico, ver na Agenda o paciente de outro médico | Sem "Iniciar atendimento"; assinar um registro desse paciente não conclui o agendamento do outro médico |
 
 ## 6. Backup e restauração (com quem administra a Supabase)

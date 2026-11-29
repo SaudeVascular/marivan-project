@@ -7,7 +7,9 @@ test('agenda → atendimento → cobrança: a Recepção agenda com o procedimen
   limparAtendimentos(a);
 
   await entrar(page, 'recepcao');
-  await page.goto('/recepcao');
+  await page.goto('/recepcao'); // endereço antigo: abre a Agenda
+  await expect(page).toHaveURL(/\/agenda$/);
+  await expect(page.getByRole('link', { name: /Recepção/ })).toHaveCount(0);
   await page.getByRole('button', { name: '+ Novo agendamento' }).click();
   await page.getByPlaceholder(/Buscar paciente por nome/).fill('E2E Paciente A');
   await page.getByText(/E2E Paciente A/i).last().click();
@@ -18,9 +20,11 @@ test('agenda → atendimento → cobrança: a Recepção agenda com o procedimen
   await page.locator('input[type=time]').fill(hora);
   await page.locator('select').filter({ hasText: 'Não definido' }).selectOption(medica);
   await page.getByRole('button', { name: '✓ Agendar' }).click();
-  await expect(page.getByText('E2E Consulta · E2E Convênio')).toBeVisible();
+  const linhaA = page.getByRole('table', { name: 'Agendamentos do dia' }).getByRole('row', { name: /E2E Paciente A/i });
+  await expect(linhaA).toContainText('E2E Consulta');
+  await expect(linhaA).toContainText('E2E Convênio');
   // Chegada: check-in.
-  await page.getByRole('button', { name: 'Aguardando' }).first().click();
+  await linhaA.getByRole('button', { name: /^Chegou:/ }).click();
   await expect.poll(() => sql(`SELECT status FROM public.agendamentos WHERE paciente_id = '${a}'`)).toBe('Aguardando');
   await page.getByRole('button', { name: 'Sair' }).click();
 
@@ -47,8 +51,9 @@ test('Recepção recebe o particular com 10% de desconto; o repasse sai do que e
          FROM auth.users u, public.procedimentos p WHERE u.email = 'e2e-medico@example.invalid' AND p.nome = 'E2E Consulta'`);
 
   await entrar(page, 'recepcao');
-  await page.goto('/recepcao');
-  await page.getByRole('button', { name: /Receber/ }).click();
+  await expect(page.getByRole('button', { name: /^Receber:/ })).toHaveCount(0); // ainda não chegou
+  await page.getByRole('button', { name: /^Chegou:/ }).click();
+  await page.getByRole('button', { name: /^Receber:/ }).click();
   await expect(page.getByText(/Valor da tabela/)).toContainText('R$ 300,00');
   await page.getByLabel('Desconto', { exact: true }).fill('10');
   await page.getByLabel('Tipo do desconto').selectOption('%');
@@ -69,8 +74,7 @@ test('a médica assina e a tela da Recepção, aberta, passa a mostrar Atendido 
   sql(`UPDATE public.agendamentos SET status = 'Aguardando' WHERE paciente_id = '${b}'`);
 
   await entrar(page, 'recepcao');
-  await page.goto('/recepcao');
-  const linha = page.getByText(/06:45/).locator('xpath=ancestor::div[contains(@style,"border-bottom")][1]');
+  const linha = page.getByRole('table', { name: 'Agendamentos do dia' }).getByRole('row', { name: /E2E Paciente B/i });
   await expect(linha.getByText('Aguardando', { exact: true })).toBeVisible();
 
   // Outra janela: a médica atende e assina.
@@ -85,7 +89,9 @@ test('a médica assina e a tela da Recepção, aberta, passa a mostrar Atendido 
 
   // A Recepção volta para a própria janela: a tela se atualiza sozinha.
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await expect(linha.getByText('Atendido', { exact: true })).toBeVisible();
+  const atendido = page.getByRole('table', { name: 'Pacientes atendidos' }).getByRole('row', { name: /E2E Paciente B/i });
+  await expect(atendido.getByText('Atendido', { exact: true })).toBeVisible();
+  await expect(linha).toHaveCount(0);
 });
 
 test('Recepção vê a agenda do profissional ao marcar: ocupados, livres, clique para marcar e aviso de conflito', async ({ page }) => {
@@ -98,11 +104,10 @@ test('Recepção vê a agenda do profissional ao marcar: ocupados, livres, cliqu
        SELECT '${a}', u.id, DATE '${amanha}', '09:00', 30 FROM auth.users u WHERE u.email = 'e2e-medico@example.invalid'`);
 
   await entrar(page, 'recepcao');
-  await page.goto('/recepcao');
   await page.getByRole('button', { name: '+ Novo agendamento' }).click();
   await page.getByPlaceholder(/Buscar paciente por nome/).fill('E2E Paciente B');
   await page.getByText(/E2E Paciente B/i).last().click();
-  await page.getByLabel('Profissional').selectOption({ label: 'Médica E2E (Médico)' });
+  await page.locator('#agendamento-profissional').selectOption({ label: 'Médica E2E (Médico)' });
   const agenda = page.getByRole('region', { name: /Agenda de Médica E2E/ });
   const dia = `${amanha.slice(8, 10)}/${amanha.slice(5, 7)}`;
   await agenda.getByRole('button', { name: new RegExp(dia) }).click();
@@ -131,9 +136,8 @@ test('com horário de atendimento cadastrado, a agenda mostra só os períodos d
          (${medica}, ${diaSemana}, '08:00', '10:00'), (${medica}, ${diaSemana}, '14:00', '15:00')`);
   try {
     await entrar(page, 'recepcao');
-    await page.goto('/recepcao');
     await page.getByRole('button', { name: '+ Novo agendamento' }).click();
-    await page.getByLabel('Profissional').selectOption({ label: 'Médica E2E (Médico)' });
+    await page.locator('#agendamento-profissional').selectOption({ label: 'Médica E2E (Médico)' });
     const agenda = page.getByRole('region', { name: /Agenda de Médica E2E/ });
     const dia = `${amanha.slice(8, 10)}/${amanha.slice(5, 7)}`;
     await agenda.getByRole('button', { name: new RegExp(dia) }).click();
