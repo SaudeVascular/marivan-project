@@ -200,7 +200,7 @@ export function RecepcaoPage({ pacientes }) {
                       <button type="button" onClick={() => setAjustando(null)} style={{ padding: '6px 14px', cursor: 'pointer' }}>Cancelar</button>
                     </div>
                   )}
-                  {ehParticular(ag) && !['Cancelado', 'Faltou'].includes(ag.status) && (() => {
+                  {ehParticular(ag) && !['Cancelado', 'Faltou', 'Remarcado'].includes(ag.status) && (() => {
                     const pag = pagamentos[ag.id];
                     if (pag?.status === 'Pago') {
                       return (

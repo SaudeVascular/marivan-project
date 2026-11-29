@@ -95,6 +95,10 @@ BEGIN
      OR has_function_privilege('anon', 'public.definir_horarios_atendimento(uuid,jsonb)', 'EXECUTE') THEN
     RAISE EXCEPTION 'P0 inseguro: horário de atendimento ausente ou aberto a anon (aplique a migração 58)';
   END IF;
+  IF to_regprocedure('public.remarcar_agendamento(uuid,integer,date,text,uuid,uuid)') IS NULL
+     OR has_function_privilege('anon', 'public.remarcar_agendamento(uuid,integer,date,text,uuid,uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'P0 inseguro: remarcação ausente ou aberta a anon (aplique a migração 59)';
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_validar_agendamento' AND tgrelid = 'public.agendamentos'::regclass)
      OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_validar_cobranca' AND tgrelid = 'public.cobrancas'::regclass)
      OR NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'pacientes_operacao_id_key') THEN

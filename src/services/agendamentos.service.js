@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 import { criarComOperacao } from '../utils/operacaoCriacao';
 
-const CAMPOS = 'id, paciente_id, medico_id, data, hora, duracao_min, status, observacoes, created_by, created_at, versao, procedimento_id, convenio_id';
+const CAMPOS = 'id, paciente_id, medico_id, data, hora, duracao_min, status, observacoes, created_by, created_at, versao, procedimento_id, convenio_id, remarcado_para';
 
 // DB (snake_case) → React (camelCase)
 const fromDb = (a) => ({
@@ -18,6 +18,7 @@ const fromDb = (a) => ({
   versao: a.versao,
   procedimentoId: a.procedimento_id || null,
   convenioId: a.convenio_id || null,
+  remarcadoPara: a.remarcado_para || null,
 });
 
 // Alteração só se a versão for a da tela (migração 47). Nenhuma linha =
@@ -56,7 +57,7 @@ export const agendamentosService = {
       .select(CAMPOS)
       .gte('data', de)
       .lte('data', ate)
-      .not('status', 'in', '("Cancelado","Faltou")')
+      .not('status', 'in', '("Cancelado","Faltou","Remarcado")')
       .order('data')
       .order('hora');
     if (error) throw error;
@@ -64,7 +65,7 @@ export const agendamentosService = {
   },
 
   // Agenda de um profissional num período (vagas no formulário de
-  // agendamento). Cancelados e faltas não ocupam horário.
+  // agendamento). Cancelados, faltas e remarcados não ocupam horário.
   async listarDoProfissional(medicoId, de, ate) {
     const { data: rows, error } = await supabase
       .from('agendamentos')
@@ -72,11 +73,24 @@ export const agendamentosService = {
       .eq('medico_id', medicoId)
       .gte('data', de)
       .lte('data', ate)
-      .not('status', 'in', '("Cancelado","Faltou")')
+      .not('status', 'in', '("Cancelado","Faltou","Remarcado")')
       .order('data')
       .order('hora');
     if (error) throw error;
     return (rows || []).map(fromDb);
+  },
+
+  // Remarcar (migração 59): cria outro agendamento na nova data e o
+  // original fica "Remarcado". Repetir com a mesma operação não duplica.
+  async remarcar(ag, { data, hora, medicoId, operacaoId }) {
+    const { data: row, error } = await supabase.rpc('remarcar_agendamento', {
+      p_agendamento_id: ag.id, p_versao: ag.versao, p_data: data, p_hora: hora, p_medico_id: medicoId || null, p_operacao_id: operacaoId,
+    });
+    if (error) {
+      if (error.code === 'P4090') throw Object.assign(new Error(error.message), { code: 'P4090' });
+      throw error;
+    }
+    return fromDb(row);
   },
 
   // Idempotente (migração 47): repetir não cria outro agendamento.

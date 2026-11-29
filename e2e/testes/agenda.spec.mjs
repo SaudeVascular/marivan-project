@@ -169,7 +169,8 @@ test('Médico e Recepção entram pela Agenda; o médico vê o calendário do m�
   await entrar(page, 'medico');
   await expect(page).toHaveURL(/\/agenda$/);
   const calendario = page.getByRole('region', { name: 'Calendário da agenda' });
-  await expect(page.getByLabel('Mostrar só a minha agenda')).toBeChecked();
+  const medicaId = sql("SELECT id FROM auth.users WHERE email = 'e2e-medico@example.invalid'");
+  await expect(page.getByLabel('Profissional')).toHaveValue(medicaId); // começa na própria agenda
   const dia = `${daqui3.slice(8, 10)}/${daqui3.slice(5, 7)}`;
   const celula = calendario.getByRole('button', { name: new RegExp(`${dia} — 1 paciente$`) });
   await expect(celula).toBeVisible();
@@ -179,5 +180,52 @@ test('Médico e Recepção entram pela Agenda; o médico vê o calendário do m�
 
   await entrar(page, 'recepcao');
   await expect(page).toHaveURL(/\/agenda$/);
-  await expect(page.getByLabel('Mostrar só a minha agenda')).toHaveCount(0);
+  await expect(page.getByLabel('Profissional')).toHaveValue(''); // Recepção: todos
+});
+
+test('dia da Recepção: lista em colunas, filtro por médico, Atrasado, Chegou e Remarcar', async ({ page }) => {
+  const a = idPaciente('E2E Paciente A');
+  const b = idPaciente('E2E Paciente B');
+  limparAtendimentos(a);
+  limparAtendimentos(b);
+  const hoje = sql(`SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date::text`);
+  // A: com a médica, uma hora atrás (atrasado). B: sem profissional, 23:50.
+  const horaAtras = sql(`SELECT to_char((now() AT TIME ZONE 'America/Sao_Paulo') - interval '1 hour', 'HH24:MI')`);
+  test.skip(horaAtras > sql(`SELECT to_char(now() AT TIME ZONE 'America/Sao_Paulo', 'HH24:MI')`), 'logo depois da meia-noite');
+  sql(`INSERT INTO public.agendamentos (paciente_id, medico_id, data, hora, procedimento_id)
+       SELECT '${a}', u.id, DATE '${hoje}', '${horaAtras}', p.id FROM auth.users u, public.procedimentos p
+        WHERE u.email = 'e2e-medico@example.invalid' AND p.nome = 'E2E Consulta';
+       INSERT INTO public.agendamentos (paciente_id, medico_id, data, hora) VALUES ('${b}', NULL, DATE '${hoje}', '23:50');`);
+
+  await entrar(page, 'recepcao');
+  await expect(page).toHaveURL(/\/agenda$/);
+  const tabela = page.getByRole('table', { name: 'Agendamentos do dia' });
+  for (const coluna of ['Horário', 'Paciente', 'Procedimento', 'Profissional', 'Status']) {
+    await expect(tabela.getByRole('columnheader', { name: coluna })).toBeVisible();
+  }
+  const linhaA = tabela.getByRole('row', { name: /E2E Paciente A/i });
+  await expect(linhaA).toContainText('E2E Consulta');
+  await expect(linhaA).toContainText('Médica E2E');
+  await expect(linhaA.getByRole('cell').nth(4)).toHaveText('Atrasado');
+  await expect(tabela.getByRole('row', { name: /E2E Paciente B/i })).toBeVisible();
+
+  // Só a agenda da médica: B (sem profissional) some.
+  await page.getByLabel('Profissional').selectOption({ label: 'Médica E2E' });
+  await expect(tabela.getByRole('row', { name: /E2E Paciente B/i })).toHaveCount(0);
+  await expect(linhaA).toBeVisible();
+
+  // Chegou: Aguardando.
+  await linhaA.getByRole('button', { name: /^Chegou/ }).click();
+  await expect(linhaA.getByRole('cell').nth(4)).toHaveText('Aguardando');
+
+  // Remarcar para daqui a 7 dias, às 10:00, pelos campos do painel.
+  const daqui7 = sql(`SELECT ((now() AT TIME ZONE 'America/Sao_Paulo')::date + 7)::text`);
+  await linhaA.getByRole('button', { name: /^Remarcar/ }).click();
+  const painel = page.getByRole('region', { name: /Remarcar E2E Paciente A/i });
+  await painel.getByLabel('Nova data').fill(daqui7);
+  await painel.getByLabel('Novo horário').fill('10:00');
+  await painel.getByRole('button', { name: 'Confirmar remarcação' }).click();
+  await expect(linhaA.getByRole('cell').nth(4)).toContainText('Remarcou');
+  expect(sql(`SELECT string_agg(status || ' ' || data::text, ', ' ORDER BY data) FROM public.agendamentos WHERE paciente_id = '${a}'`))
+    .toBe(`Remarcado ${hoje}, Agendado ${daqui7}`);
 });

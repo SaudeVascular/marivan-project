@@ -67,6 +67,10 @@ Ferramentas do desenvolvedor → Rede → "Off-line".
 | 5.11 | Recepção: paciente particular do dia → **Receber**, desconto de 10% e PIX | Mostra "Recebido R$ …"; no Financeiro, desconto R$ e %, valor pago e as partes da clínica e do profissional |
 | 5.12 | Financeiro: cobrança de convênio → **Receber** com glosa parcial | Recebido = valor − glosa; repasse calculado sobre o recebido |
 | 5.13 | Relatório de produção: trocar a visão (completo, só clínica, só profissional, por profissional, por especialidade, por tipo) | Cada visão traz as colunas certas e a soma no fim |
+| 5.14 | Entrar como Recepção e depois como Médico | Os dois abrem na Agenda; o médico já filtrado na própria agenda |
+| 5.15 | Agenda do dia: escolher um médico no filtro **Profissional** | Lista e calendário só com os pacientes dele; colunas Horário, Paciente, Procedimento, Profissional, Status |
+| 5.16 | Paciente marcado há mais de 10 minutos sem chegar | Status "Atrasado"; **Chegou** muda para "Aguardando" |
+| 5.17 | **Remarcar** um paciente para outro dia | No dia original fica "Remarcou"; no novo dia aparece como Agendado |
 
 ## 6. Backup e restauração (com quem administra a Supabase)
 
