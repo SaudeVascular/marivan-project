@@ -308,3 +308,20 @@ test('o médico não atende o paciente agendado para outro profissional', async 
   await expect(page).toHaveURL(/\/agenda$/);
   expect(sql(`SELECT status FROM public.agendamentos WHERE paciente_id = '${a}'`)).toBe('Aguardando');
 });
+
+test('atendimento iniciado num agendamento de amanhã também vira Atendido ao assinar', async ({ page }) => {
+  const a = idPaciente('E2E Paciente A');
+  limparAtendimentos(a);
+  const amanha = sql(`SELECT ((now() AT TIME ZONE 'America/Sao_Paulo')::date + 1)::text`);
+  sql(`INSERT INTO public.agendamentos (paciente_id, medico_id, data, hora)
+       SELECT '${a}', u.id, DATE '${amanha}', '08:30' FROM auth.users u WHERE u.email = 'e2e-medico@example.invalid'`);
+
+  await entrar(page, 'medico');
+  await page.getByRole('button', { name: 'Dia seguinte →' }).click();
+  const linha = page.getByRole('table', { name: 'Agendamentos do dia' }).getByRole('row', { name: /E2E Paciente A/i });
+  await linha.getByRole('button', { name: /^Iniciar atendimento/ }).click();
+  await page.getByPlaceholder(/História clínica/).fill('Atendido antes da data marcada.');
+  await page.getByRole('button', { name: /Finalizar e Assinar/ }).click();
+  await expect(page).toHaveURL(/\/agenda$/);
+  await expect.poll(() => sql(`SELECT status FROM public.agendamentos WHERE paciente_id = '${a}'`), { timeout: 15000 }).toBe('Realizado');
+});
