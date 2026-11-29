@@ -21,10 +21,11 @@ import { RemarcarAgendamento } from './RemarcarAgendamento';
 // Reexportados: a Recepção importa daqui.
 export { STATUS_CORES, PROXIMOS_STATUS };
 
-export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, userId, onCriado, onCancelar }) {
+export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, medicoPadrao = '', userId, onCriado, onCancelar }) {
   const [busca, setBusca] = React.useState('');
   const [pacienteId, setPacienteId] = React.useState('');
-  const [medicoId, setMedicoId] = React.useState('');
+  // Aberto com um profissional no filtro da Agenda: já vem escolhido.
+  const [medicoId, setMedicoId] = React.useState(medicoPadrao);
   const [data, setData] = React.useState(dataPadrao);
   const [hora, setHora] = React.useState('');
   const [duracaoMin, setDuracaoMin] = React.useState(30);
@@ -73,58 +74,59 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, user
     }
   };
 
+  const rotulo = { fontSize: '15px', fontWeight: 'bold', display: 'block', marginBottom: '3px' };
   return (
-    <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '8px', marginBottom: '16px', boxShadow: '0 1px 4px rgba(0,0,0,0.08)' }}>
-      <h3 style={{ marginTop: 0 }}>Novo agendamento</h3>
+    <div style={{ backgroundColor: 'white', padding: '14px 16px', borderRadius: '8px', marginBottom: '16px', boxShadow: '0 1px 4px rgba(0,0,0,0.08)' }}>
+      <h3 style={{ margin: '0 0 10px' }}>Novo agendamento</h3>
       <form onSubmit={salvar}>
-        {erro && <p style={{ color: '#dc2626', fontSize: '16px' }}>{erro}</p>}
+        {erro && <p style={{ color: '#dc2626', fontSize: '16px', margin: '0 0 8px' }}>{erro}</p>}
 
-        <div style={{ marginBottom: '12px' }}>
-          <label style={{ fontSize: '16px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Paciente *</label>
-          {pacienteSelecionado ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span>{pacienteSelecionado.nome}{pacienteSelecionado.cpf ? ` — ${pacienteSelecionado.cpf}` : ''}</span>
-              <button type="button" onClick={() => { setPacienteId(''); setBusca(''); }} style={{ padding: '2px 8px', fontSize: '16px', cursor: 'pointer' }}>trocar</button>
-            </div>
-          ) : (
-            <>
-              <input
-                value={busca}
-                onChange={e => setBusca(e.target.value)}
-                placeholder="Buscar paciente já cadastrado, por nome ou CPF..."
-                style={{ width: '100%', padding: '8px' }}
-              />
-              {pacientesFiltrados.length > 0 && (
-                <div style={{ border: '1px solid #e5e7eb', borderRadius: '4px', marginTop: '4px', maxHeight: '160px', overflow: 'auto' }}>
-                  {pacientesFiltrados.map(p => (
-                    <div
-                      key={p.id}
-                      onClick={() => { setPacienteId(p.id); setBusca(''); setCobranca(c => ({ ...c, convenioId: p.convenioId || null })); }}
-                      style={{ padding: '8px', cursor: 'pointer', borderBottom: '1px solid #f3f4f6', fontSize: '16px' }}
-                    >
-                      {p.nome} {p.cpf ? `— ${p.cpf}` : ''}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-
-        <div className="form-grid-2col">
+        {/* Formulário compacto (3 linhas), para a agenda e o calendário
+            continuarem à vista. */}
+        <div className="agendamento-linha agendamento-linha-1">
+          <div style={{ position: 'relative' }}>
+            <label style={rotulo}>Paciente *</label>
+            {pacienteSelecionado ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minHeight: '40px' }}>
+                <strong>{pacienteSelecionado.nome}</strong>{pacienteSelecionado.cpf ? <span style={{ color: '#6b7280' }}>{pacienteSelecionado.cpf}</span> : null}
+                <button type="button" onClick={() => { setPacienteId(''); setBusca(''); }} style={{ padding: '2px 8px', cursor: 'pointer' }}>trocar</button>
+              </div>
+            ) : (
+              <>
+                <input
+                  value={busca}
+                  onChange={e => setBusca(e.target.value)}
+                  placeholder="Buscar paciente por nome ou CPF..."
+                  style={{ width: '100%', padding: '8px', minHeight: '40px' }}
+                />
+                {pacientesFiltrados.length > 0 && (
+                  <div style={{ position: 'absolute', zIndex: 5, left: 0, right: 0, backgroundColor: 'white', border: '1px solid #e5e7eb', borderRadius: '4px', marginTop: '2px', maxHeight: '220px', overflow: 'auto', boxShadow: '0 4px 12px rgba(0,0,0,0.12)' }}>
+                    {pacientesFiltrados.map(p => (
+                      <div
+                        key={p.id}
+                        onClick={() => { setPacienteId(p.id); setBusca(''); setCobranca(c => ({ ...c, convenioId: p.convenioId || null })); }}
+                        style={{ padding: '8px', cursor: 'pointer', borderBottom: '1px solid #f3f4f6', fontSize: '16px' }}
+                      >
+                        {p.nome} {p.cpf ? `— ${p.cpf}` : ''}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
           <div>
-            <label htmlFor="agendamento-profissional" style={{ fontSize: '16px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Profissional</label>
-            <select id="agendamento-profissional" value={medicoId} onChange={e => setMedicoId(e.target.value)} style={{ width: '100%', padding: '8px' }}>
+            <label htmlFor="agendamento-profissional" style={rotulo}>Profissional</label>
+            <select id="agendamento-profissional" value={medicoId} onChange={e => setMedicoId(e.target.value)} style={{ width: '100%' }}>
               <option value="">Não definido</option>
               {profissionais.map(p => (
                 <option key={p.id} value={p.id}>{p.nome} ({p.funcao})</option>
               ))}
             </select>
-            {!medicoId && <div style={{ fontSize: '14px', color: '#6b7280', marginTop: '2px' }}>Escolha o profissional para ver os horários livres na agenda dele.</div>}
           </div>
           <div>
-            <label htmlFor="agendamento-duracao" style={{ fontSize: '16px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Duração</label>
-            <select id="agendamento-duracao" value={duracaoMin} onChange={e => setDuracaoMin(e.target.value)} style={{ width: '100%', padding: '8px' }}>
+            <label htmlFor="agendamento-duracao" style={rotulo}>Duração</label>
+            <select id="agendamento-duracao" value={duracaoMin} onChange={e => setDuracaoMin(e.target.value)} style={{ width: '100%' }}>
               <option value={15}>15 min</option>
               <option value={30}>30 min</option>
               <option value={45}>45 min</option>
@@ -132,6 +134,7 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, user
             </select>
           </div>
         </div>
+        {!medicoId && <div style={{ fontSize: '14px', color: '#6b7280', margin: '-4px 0 8px' }}>Escolha o profissional para ver os horários livres na agenda dele.</div>}
 
         {medicoId && (
           <VagasProfissional medicoId={medicoId} nomeProfissional={profissionais.find(p => p.id === medicoId)?.nome || 'profissional'}
@@ -139,38 +142,37 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, user
             onEscolherData={setData} onEscolherHora={setHora} />
         )}
 
-        {/* Com profissional, data e hora vêm da agenda acima; os campos ficam para encaixe. */}
-        {medicoId && <div style={{ fontSize: '14px', color: '#6b7280', marginBottom: '4px' }}>Ou digite a data e o horário (encaixe):</div>}
-        <div className="form-grid-2col" style={{ gridTemplateColumns: '1fr 1fr' }}>
+        {/* Data e horário vêm da agenda acima; digitar serve para encaixe. */}
+        <div className="agendamento-linha agendamento-linha-2">
           <div>
-            <label htmlFor="agendamento-data" style={{ fontSize: '16px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Data *</label>
+            <label htmlFor="agendamento-data" style={rotulo}>Data *</label>
             <input id="agendamento-data" type="date" required value={data} onChange={e => setData(e.target.value)} style={{ width: '100%', padding: '8px' }} />
           </div>
           <div>
-            <label htmlFor="agendamento-hora" style={{ fontSize: '16px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Horário *</label>
+            <label htmlFor="agendamento-hora" style={rotulo}>Horário *</label>
             <input id="agendamento-hora" type="time" required value={hora} onChange={e => setHora(e.target.value)} style={{ width: '100%', padding: '8px' }} />
           </div>
+          <SeletorProcedimento compacto convenios={convenios} convenioId={cobranca.convenioId} procedimentoId={cobranca.procedimentoId} onChange={setCobranca} />
         </div>
         {conflitoHorario && (
-          <p role="alert" style={{ color: '#92400e', backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: '6px', padding: '6px 10px', marginTop: '-4px' }}>
+          <p role="alert" style={{ color: '#92400e', backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: '6px', padding: '6px 10px', margin: '0 0 8px' }}>
             ⚠ Este horário coincide com outro agendamento do profissional ({conflitoHorario.hora.slice(0, 5)}). Escolha um horário livre na agenda acima, ou confirme se é um encaixe.
           </p>
         )}
 
-        <SeletorProcedimento convenios={convenios} convenioId={cobranca.convenioId} procedimentoId={cobranca.procedimentoId} onChange={setCobranca} />
-
-        <div style={{ marginBottom: '14px' }}>
-          <label style={{ fontSize: '16px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Observações</label>
-          <input value={observacoes} onChange={e => setObservacoes(e.target.value)} style={{ width: '100%', padding: '8px' }} />
-        </div>
-
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <button type="submit" disabled={salvando} style={{ padding: '10px 20px', backgroundColor: salvando ? '#9ca3af' : '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: salvando ? 'not-allowed' : 'pointer', fontWeight: 'bold' }}>
-            {salvando ? 'Salvando...' : '✓ Agendar'}
-          </button>
-          <button type="button" onClick={onCancelar} style={{ padding: '10px 20px', backgroundColor: '#f3f4f6', color: '#374151', border: '1px solid #d1d5db', borderRadius: '4px', cursor: 'pointer' }}>
-            Cancelar
-          </button>
+        <div className="agendamento-linha agendamento-linha-3">
+          <div>
+            <label htmlFor="agendamento-obs" style={rotulo}>Observações</label>
+            <input id="agendamento-obs" value={observacoes} onChange={e => setObservacoes(e.target.value)} style={{ width: '100%', padding: '8px' }} />
+          </div>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end' }}>
+            <button type="submit" disabled={salvando} style={{ padding: '9px 20px', backgroundColor: salvando ? '#9ca3af' : '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: salvando ? 'not-allowed' : 'pointer', fontWeight: 'bold' }}>
+              {salvando ? 'Salvando...' : '✓ Agendar'}
+            </button>
+            <button type="button" onClick={onCancelar} style={{ padding: '9px 20px', backgroundColor: '#f3f4f6', color: '#374151', border: '1px solid #d1d5db', borderRadius: '4px', cursor: 'pointer' }}>
+              Cancelar
+            </button>
+          </div>
         </div>
       </form>
     </div>
@@ -349,7 +351,7 @@ export function AgendaPage({ pacientes }) {
         {veTodos && (
           <div>
             <label htmlFor="agenda-filtro-profissional" style={{ display: 'block', fontWeight: 'bold', fontSize: '15px', marginBottom: '4px' }}>Profissional</label>
-            <select id="agenda-filtro-profissional" value={filtroProfissional} onChange={e => setFiltroProfissional(e.target.value)} style={{ padding: '8px', minWidth: '260px' }}>
+            <select id="agenda-filtro-profissional" value={filtroProfissional} onChange={e => setFiltroProfissional(e.target.value)} style={{ fontSize: '17px', minWidth: '300px' }}>
               <option value="">Todos os profissionais</option>
               {profissionais.map(p => <option key={p.id} value={p.id}>{p.nome}{p.id === user?.id ? ' (eu)' : ''}</option>)}
             </select>
@@ -373,6 +375,7 @@ export function AgendaPage({ pacientes }) {
           pacientes={pacientes}
           profissionais={profissionais}
           dataPadrao={dataSelecionada}
+          medicoPadrao={filtroProfissional}
           userId={user?.id}
           onCancelar={() => setMostrarForm(false)}
           onCriado={(novo) => {

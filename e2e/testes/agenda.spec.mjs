@@ -9,7 +9,7 @@ test('agenda → atendimento → cobrança: a Recepção agenda com o procedimen
   await entrar(page, 'recepcao');
   await page.goto('/recepcao');
   await page.getByRole('button', { name: '+ Novo agendamento' }).click();
-  await page.getByPlaceholder(/Buscar paciente já cadastrado/).fill('E2E Paciente A');
+  await page.getByPlaceholder(/Buscar paciente por nome/).fill('E2E Paciente A');
   await page.getByText(/E2E Paciente A/i).last().click();
   await expect(page.getByLabel('Convênio')).toHaveValue(sql("SELECT id FROM public.convenios WHERE nome = 'E2E Convênio'"));
   await page.getByLabel('Procedimento').selectOption({ label: 'E2E Consulta' });
@@ -100,7 +100,7 @@ test('Recepção vê a agenda do profissional ao marcar: ocupados, livres, cliqu
   await entrar(page, 'recepcao');
   await page.goto('/recepcao');
   await page.getByRole('button', { name: '+ Novo agendamento' }).click();
-  await page.getByPlaceholder(/Buscar paciente já cadastrado/).fill('E2E Paciente B');
+  await page.getByPlaceholder(/Buscar paciente por nome/).fill('E2E Paciente B');
   await page.getByText(/E2E Paciente B/i).last().click();
   await page.getByLabel('Profissional').selectOption({ label: 'Médica E2E (Médico)' });
   const agenda = page.getByRole('region', { name: /Agenda de Médica E2E/ });

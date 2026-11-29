@@ -87,15 +87,17 @@ export function EscolhaProcedimento({ itens, procedimentoId, onChange, rotuloVaz
 }
 
 // Convênio + procedimento, com o valor que irá para a cobrança quando o
-// atendimento for concluído.
-export function SeletorProcedimento({ convenioId, procedimentoId, onChange, convenios }) {
+// atendimento for concluído. `compacto`: os três campos entram na grade
+// de quem usa (formulário de agendamento), sem grade própria.
+export function SeletorProcedimento({ convenioId, procedimentoId, onChange, convenios, compacto = false }) {
   const { itens, erro } = useCatalogo(convenioId);
   const escolhido = itens.find(p => p.id === procedimentoId);
   const estilo = { width: '100%', padding: '8px' };
+  const rotulo = { fontSize: compacto ? '15px' : '16px', fontWeight: 'bold', display: 'block', marginBottom: compacto ? '3px' : '4px' };
   return (
-    <div className="form-grid-3col" style={{ marginBottom: '12px' }}>
+    <div className={compacto ? undefined : 'form-grid-3col'} style={compacto ? { display: 'contents' } : { marginBottom: '12px' }}>
       <div>
-        <label style={{ fontSize: '16px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Convênio</label>
+        <label style={rotulo}>Convênio</label>
         {/* O convênio "Particular" do cadastro do paciente é a opção vazia. */}
         <select aria-label="Convênio" value={convenios.find(c => c.id === convenioId)?.particular ? '' : (convenioId || '')} onChange={e => onChange({ convenioId: e.target.value || null, procedimentoId })} style={estilo}>
           <option value="">Particular</option>
@@ -103,12 +105,12 @@ export function SeletorProcedimento({ convenioId, procedimentoId, onChange, conv
         </select>
       </div>
       <div>
-        <label style={{ fontSize: '16px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Procedimento</label>
+        <label style={rotulo}>Procedimento</label>
         <EscolhaProcedimento itens={itens} procedimentoId={procedimentoId} estilo={estilo} soComValor
           onChange={id => onChange({ convenioId, procedimentoId: id })} />
       </div>
       <div>
-        <label style={{ fontSize: '16px', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>Valor da tabela</label>
+        <label style={rotulo}>Valor da tabela</label>
         <div style={{ padding: '8px 0', fontSize: '16px' }}>
           {erro ? 'Não foi possível carregar a tabela'
             : !escolhido ? '—'

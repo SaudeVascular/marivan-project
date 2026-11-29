@@ -119,7 +119,8 @@ export function VagasProfissional({ medicoId, nomeProfissional, data, duracao, h
                   <p style={{ margin: 0, color: '#991b1b' }}>{nomeProfissional} não atende neste dia da semana.</p>
                 ) : (
                   TURNOS.map((turno, i) => {
-                    const doTurno = horarios.filter(h => paraMinutos(h.hora) >= (i ? TURNOS[i - 1].ate : 0) && paraMinutos(h.hora) < turno.ate);
+                    // Só o que aparece: livres e ocupados (os que já passaram somem).
+                    const doTurno = horarios.filter(h => (h.livre || h.ocupante) && paraMinutos(h.hora) >= (i ? TURNOS[i - 1].ate : 0) && paraMinutos(h.hora) < turno.ate);
                     if (!doTurno.length) return null;
                     return (
                       <div key={turno.nome} style={{ marginBottom: '8px' }}>
