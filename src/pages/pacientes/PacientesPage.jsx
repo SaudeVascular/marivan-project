@@ -1,5 +1,5 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { Header } from '../../components/common/Layout';
 import { useToast } from '../../components/common/Toast';
@@ -217,6 +217,26 @@ export function PacientesPage({ setPacientes }) {
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  // Vindo da Agenda (clique no nome do paciente): /pacientes?editar=<id>
+  // abre o cadastro dele para edição.
+  const [parametros, setParametros] = useSearchParams();
+  const editarId = parametros.get('editar');
+  const abrirEdicao = React.useRef(editarPaciente);
+  abrirEdicao.current = editarPaciente;
+  React.useEffect(() => {
+    if (!editarId) return undefined;
+    let ativo = true;
+    pacientesService.buscarPorIds([editarId])
+      .then(([paciente]) => {
+        if (!ativo) return;
+        if (paciente) abrirEdicao.current(paciente);
+        else toast.error('Paciente não encontrado.');
+        setParametros({}, { replace: true });
+      })
+      .catch(() => { if (ativo) toast.error('Não foi possível abrir o cadastro do paciente.'); });
+    return () => { ativo = false; };
+  }, [editarId, setParametros, toast]);
 
   return (
     <div>

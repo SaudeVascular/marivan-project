@@ -391,7 +391,9 @@ export function AgendaPage({ pacientes }) {
                         <tr style={{ opacity: encerrado ? 0.65 : 1 }}>
                           <td style={{ ...celula, fontWeight: 'bold' }}>{ag.hora.slice(0, 5)}</td>
                           <td style={celula}>
-                            {nomePaciente(ag.pacienteId)}
+                            <Link to={`/pacientes?editar=${ag.pacienteId}`} title="Abrir o cadastro do paciente" style={{ color: '#1d4ed8', fontWeight: 'bold' }}>
+                              {nomePaciente(ag.pacienteId)}
+                            </Link>
                             {ag.observacoes && <div style={{ fontSize: '13px', color: '#6b7280' }}>{ag.observacoes}</div>}
                           </td>
                           <td style={celula}>

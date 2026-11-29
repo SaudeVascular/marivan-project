@@ -228,4 +228,10 @@ test('dia da Recepção: lista em colunas, filtro por médico, Atrasado, Chegou 
   await expect(linhaA.getByRole('cell').nth(4)).toContainText('Remarcou');
   expect(sql(`SELECT string_agg(status || ' ' || data::text, ', ' ORDER BY data) FROM public.agendamentos WHERE paciente_id = '${a}'`))
     .toBe(`Remarcado ${hoje}, Agendado ${daqui7}`);
+
+  // Clique no nome: abre o cadastro do paciente para edição.
+  await linhaA.getByRole('link', { name: /E2E Paciente A/i }).click();
+  await expect(page).toHaveURL(/\/pacientes$/);
+  await expect(page.getByText('Editar Paciente')).toBeVisible();
+  await expect(page.getByPlaceholder('Digite o nome completo')).toHaveValue(/E2E Paciente A/i);
 });
