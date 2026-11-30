@@ -572,7 +572,7 @@ export function ImprimirReciboPage() {
           {cobranca.convenioId ? ' (convênio)' : ' (particular)'}.
         </p>
 
-        {cobranca.formaPagamento && <p><strong>Forma de pagamento:</strong> {cobranca.formaPagamento}</p>}
+        {cobranca.formaPagamento && <p><strong>Forma de pagamento:</strong> {cobranca.pagamentoDetalhe || cobranca.formaPagamento}</p>}
         {nomeMedico && <p><strong>Profissional responsável:</strong> {nomeMedico}</p>}
 
         <div style={{ marginTop: '40px', textAlign: 'right' }}>

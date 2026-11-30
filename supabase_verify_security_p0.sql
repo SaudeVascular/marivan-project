@@ -99,6 +99,14 @@ BEGIN
      OR has_function_privilege('anon', 'public.remarcar_agendamento(uuid,integer,date,text,uuid,uuid)', 'EXECUTE') THEN
     RAISE EXCEPTION 'P0 inseguro: remarcação ausente ou aberta a anon (aplique a migração 59)';
   END IF;
+  IF to_regclass('public.cobranca_pagamentos') IS NULL
+     OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.cobranca_pagamentos'::regclass)
+     OR has_table_privilege('anon', 'public.cobranca_pagamentos', 'SELECT')
+     OR has_table_privilege('authenticated', 'public.cobranca_pagamentos', 'INSERT')
+     OR to_regprocedure('public.receber_atendimento(uuid,numeric,jsonb)') IS NULL
+     OR has_function_privilege('anon', 'public.receber_atendimento(uuid,numeric,jsonb)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'P0 inseguro: pagamento em mais de uma forma ausente ou aberto (aplique a migração 63)';
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_validar_agendamento' AND tgrelid = 'public.agendamentos'::regclass)
      OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_validar_cobranca' AND tgrelid = 'public.cobrancas'::regclass)
      OR NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'pacientes_operacao_id_key') THEN

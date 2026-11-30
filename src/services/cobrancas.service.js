@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 import { criarComOperacao } from '../utils/operacaoCriacao';
 
-const CAMPOS = 'id, paciente_id, agendamento_id, procedimento_id, medico_id, convenio_id, descricao, valor, desconto, valor_glosa, percentual_repasse, valor_repasse, forma_pagamento, status, data_cobranca, data_pagamento, observacoes, created_by, created_at, versao';
+const CAMPOS = 'id, paciente_id, agendamento_id, procedimento_id, medico_id, convenio_id, descricao, valor, desconto, valor_glosa, percentual_repasse, valor_repasse, forma_pagamento, pagamento_detalhe, status, data_cobranca, data_pagamento, observacoes, created_by, created_at, versao';
 
 const fromDb = (c) => ({
   id: c.id,
@@ -26,6 +26,8 @@ const fromDb = (c) => ({
   percentualRepasse: c.percentual_repasse,
   valorRepasse: c.valor_repasse,
   formaPagamento: c.forma_pagamento || '',
+  // Pago em mais de uma forma (migração 63): "PIX R$ 100,00 + Dinheiro R$ 80,00".
+  pagamentoDetalhe: c.pagamento_detalhe || '',
   status: c.status,
   dataCobranca: c.data_cobranca,
   dataPagamento: c.data_pagamento,
@@ -82,13 +84,18 @@ export const cobrancasService = {
     };
   },
 
-  // Recepção recebe o particular do dia, com desconto (migração 54).
-  async receber(agendamentoId, { desconto, formaPagamento }) {
+  // Recepção recebe o particular do dia, com desconto (migração 54), em uma
+  // ou mais formas que somam o valor a pagar (migração 63).
+  async receber(agendamentoId, { desconto, pagamentos }) {
     const { data, error } = await supabase.rpc('receber_atendimento', {
-      p_agendamento_id: agendamentoId, p_desconto: Number(desconto) || 0, p_forma_pagamento: formaPagamento,
+      p_agendamento_id: agendamentoId, p_desconto: Number(desconto) || 0,
+      p_pagamentos: pagamentos.map(p => ({ forma: p.forma, valor: Number(p.valor) })),
     });
     if (error) throw error;
-    return { cobrancaId: data.cobranca_id, valor: Number(data.valor), desconto: Number(data.desconto), valorPago: Number(data.valor_pago), formaPagamento: data.forma_pagamento };
+    return {
+      cobrancaId: data.cobranca_id, valor: Number(data.valor), desconto: Number(data.desconto), valorPago: Number(data.valor_pago),
+      formaPagamento: data.forma_pagamento, pagamentoDetalhe: data.pagamento_detalhe || '',
+    };
   },
 
   async pagamentosDoDia(dataISO) {
@@ -97,6 +104,7 @@ export const cobrancasService = {
     return (data || []).map(p => ({
       agendamentoId: p.agendamento_id, cobrancaId: p.cobranca_id, status: p.status,
       valor: Number(p.valor), desconto: Number(p.desconto), formaPagamento: p.forma_pagamento || '',
+      pagamentoDetalhe: p.pagamento_detalhe || '',
     }));
   },
 

@@ -493,9 +493,9 @@ export function AgendaPage({ pacientes }) {
               onFechar={() => setPainel(null)}
               onAjustar={() => setPainel({ id: ag.id, tipo: 'ajustar' })}
               onRecebido={(r) => {
-                setPagamentos(prev => ({ ...prev, [ag.id]: { agendamentoId: ag.id, cobrancaId: r.cobrancaId, status: 'Pago', valor: r.valor, desconto: r.desconto, formaPagamento: r.formaPagamento } }));
+                setPagamentos(prev => ({ ...prev, [ag.id]: { agendamentoId: ag.id, cobrancaId: r.cobrancaId, status: 'Pago', valor: r.valor, desconto: r.desconto, formaPagamento: r.formaPagamento, pagamentoDetalhe: r.pagamentoDetalhe } }));
                 setPainel(null);
-                toast.success(`Recebido ${formatarMoeda(r.valorPago)} (${r.formaPagamento}).`);
+                toast.success(`Recebido ${formatarMoeda(r.valorPago)} (${r.pagamentoDetalhe || r.formaPagamento}).`);
               }}
               onErro={(err) => toast.error('Não foi possível registrar o pagamento: ' + err.message)} />
           )}

@@ -39,11 +39,17 @@ export function AjustarProcedimento({ ag, nomePaciente, convenios, onSalvo, onCo
   );
 }
 
-// Pagamento do particular (migração 54): valor da tabela, desconto e forma.
+// Pagamento do particular (migração 54): valor da tabela, desconto e uma
+// ou mais formas (migração 63) — cartão e PIX, dinheiro e PIX... As partes
+// precisam somar o valor a pagar.
+const MAX_FORMAS = 4;
+const centavos = (v) => Math.round((Number(String(v).replace(',', '.')) || 0) * 100);
+
 export function ReceberPagamento({ ag, nomePaciente, valor, onRecebido, onErro, onAjustar, onFechar }) {
   const [desconto, setDesconto] = React.useState('');
   const [tipoDesconto, setTipoDesconto] = React.useState('R$');
-  const [forma, setForma] = React.useState('');
+  // Uma forma: o valor é o total. Mais de uma: cada parte com o seu valor.
+  const [partes, setPartes] = React.useState([{ forma: '', valor: '' }]);
   const [aviso, setAviso] = React.useState('');
   const [salvando, setSalvando] = React.useState(false);
 
@@ -58,12 +64,41 @@ export function ReceberPagamento({ ag, nomePaciente, valor, onRecebido, onErro, 
   }
 
   const emReais = descontoEmReais(valor, desconto, tipoDesconto);
+  const aPagar = Math.round((valor - emReais) * 100);
+  const dividido = partes.length > 1;
+  const somaPartes = dividido ? partes.reduce((t, p) => t + centavos(p.valor), 0) : aPagar;
+  const diferenca = aPagar - somaPartes;
+  const mudarParte = (i, campo, v) => { setAviso(''); setPartes(ps => ps.map((p, j) => (j === i ? { ...p, [campo]: v } : p))); };
+  const adicionarForma = () => {
+    setAviso('');
+    setPartes(ps => {
+      // Ao dividir, a primeira fica com o total e a nova com o que faltar.
+      const base = ps.length === 1 ? [{ ...ps[0], valor: (aPagar / 100).toFixed(2) }] : ps;
+      const resto = aPagar - base.reduce((t, p) => t + centavos(p.valor), 0);
+      return [...base, { forma: '', valor: resto > 0 ? (resto / 100).toFixed(2) : '' }];
+    });
+  };
+  const removerForma = (i) => { setAviso(''); setPartes(ps => ps.filter((_, j) => j !== i)); };
+
   const confirmar = async () => {
-    if (!forma) { setAviso('Escolha a forma de pagamento.'); return; }
+    // Diz exatamente o que falta.
+    const semForma = partes.findIndex(p => !p.forma);
+    if (semForma >= 0) { setAviso(dividido ? `Escolha a forma de pagamento da ${semForma + 1}ª parte.` : 'Escolha a forma de pagamento.'); return; }
+    if (dividido) {
+      const semValor = partes.find(p => centavos(p.valor) <= 0);
+      if (semValor) { setAviso(`Informe o valor pago em ${semValor.forma}.`); return; }
+      if (diferenca !== 0) {
+        setAviso(diferenca > 0
+          ? `As formas somam ${formatarMoeda(somaPartes / 100)}: faltam ${formatarMoeda(diferenca / 100)} para ${formatarMoeda(aPagar / 100)}.`
+          : `As formas somam ${formatarMoeda(somaPartes / 100)}: passaram ${formatarMoeda(-diferenca / 100)} de ${formatarMoeda(aPagar / 100)}.`);
+        return;
+      }
+    }
     setAviso('');
     setSalvando(true);
     try {
-      onRecebido(await comTimeout(cobrancasService.receber(ag.id, { desconto: emReais, formaPagamento: forma })));
+      const pagamentos = partes.map(p => ({ forma: p.forma, valor: dividido ? centavos(p.valor) / 100 : aPagar / 100 }));
+      onRecebido(await comTimeout(cobrancasService.receber(ag.id, { desconto: emReais, pagamentos })));
     } catch (err) {
       onErro(err);
       setSalvando(false);
@@ -71,27 +106,55 @@ export function ReceberPagamento({ ag, nomePaciente, valor, onRecebido, onErro, 
   };
 
   return (
-    <div role="region" aria-label={`Receber de ${nomePaciente}`} style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-      <strong>💵 Receber de {nomePaciente}</strong>
-      <span>Valor da tabela: <strong>{formatarMoeda(valor)}</strong></span>
-      <label>Desconto <input aria-label="Desconto" type="number" min="0" step="0.01" value={desconto}
-        onChange={e => setDesconto(e.target.value)} style={{ width: '90px', padding: '5px' }} /></label>
-      <select aria-label="Tipo do desconto" value={tipoDesconto} onChange={e => setTipoDesconto(e.target.value)} style={{ width: '80px' }}>
-        <option>R$</option><option>%</option>
-      </select>
-      <strong>A pagar: {formatarMoeda(valor - emReais)}</strong>
-      <select aria-label="Forma de pagamento" value={forma} onChange={e => setForma(e.target.value)} style={{ width: 'auto' }}>
-        <option value="">Forma de pagamento...</option>
-        {FORMAS_PAGAMENTO.map(f => <option key={f}>{f}</option>)}
-      </select>
-      <button type="button" onClick={confirmar} disabled={salvando} style={{ ...botao, backgroundColor: '#28a745', color: 'white', border: 'none', fontWeight: 'bold' }}>
-        {salvando ? 'Registrando...' : 'Confirmar recebimento'}
-      </button>
-      <button type="button" onClick={onFechar} disabled={salvando} style={{ ...botao, backgroundColor: '#f3f4f6', border: '1px solid #d1d5db' }}>Fechar</button>
-      {aviso && <span role="alert" style={{ color: '#dc2626' }}>{aviso}</span>}
+    <div role="region" aria-label={`Receber de ${nomePaciente}`}>
+      <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '8px' }}>
+        <strong>💵 Receber de {nomePaciente}</strong>
+        <span>Valor da tabela: <strong>{formatarMoeda(valor)}</strong></span>
+        <label>Desconto <input aria-label="Desconto" type="number" min="0" step="0.01" value={desconto}
+          onChange={e => setDesconto(e.target.value)} style={{ width: '90px', padding: '5px' }} /></label>
+        <select aria-label="Tipo do desconto" value={tipoDesconto} onChange={e => setTipoDesconto(e.target.value)} style={{ width: '80px' }}>
+          <option>R$</option><option>%</option>
+        </select>
+        <strong>A pagar: {formatarMoeda(aPagar / 100)}</strong>
+      </div>
+      {partes.map((p, i) => (
+        <div key={i} style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '6px' }}>
+          <select aria-label={dividido ? `Forma de pagamento ${i + 1}` : 'Forma de pagamento'} value={p.forma}
+            onChange={e => mudarParte(i, 'forma', e.target.value)} style={{ width: '220px' }}>
+            <option value="">Forma de pagamento...</option>
+            {FORMAS_PAGAMENTO.filter(f => f === p.forma || !partes.some(o => o.forma === f)).map(f => <option key={f}>{f}</option>)}
+          </select>
+          {dividido && (
+            <>
+              <label>R$ <input aria-label={`Valor da forma ${i + 1}`} type="number" min="0" step="0.01" value={p.valor}
+                onChange={e => mudarParte(i, 'valor', e.target.value)} style={{ width: '110px', padding: '5px' }} /></label>
+              <button type="button" onClick={() => removerForma(i)} aria-label={`Tirar a forma ${i + 1}`} style={{ padding: '4px 8px', cursor: 'pointer' }}>✕</button>
+            </>
+          )}
+        </div>
+      ))}
+      <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+        {partes.length < MAX_FORMAS && (
+          <button type="button" onClick={adicionarForma} style={{ ...botao, backgroundColor: 'white', border: '1px dashed #16a34a', color: '#166534', fontWeight: 'bold' }}>
+            + Outra forma de pagamento
+          </button>
+        )}
+        {dividido && (
+          <span style={{ fontWeight: 'bold', color: diferenca === 0 ? '#166534' : '#b45309' }}>
+            {diferenca === 0 ? '✓ Soma confere' : diferenca > 0 ? `Faltam ${formatarMoeda(diferenca / 100)}` : `Passou ${formatarMoeda(-diferenca / 100)}`}
+          </span>
+        )}
+        <button type="button" onClick={confirmar} disabled={salvando} style={{ ...botao, backgroundColor: '#28a745', color: 'white', border: 'none', fontWeight: 'bold' }}>
+          {salvando ? 'Registrando...' : 'Confirmar recebimento'}
+        </button>
+        <button type="button" onClick={onFechar} disabled={salvando} style={{ ...botao, backgroundColor: '#f3f4f6', border: '1px solid #d1d5db' }}>Fechar</button>
+      </div>
+      {aviso && <p role="alert" style={{ color: '#b91c1c', fontWeight: 'bold', margin: '8px 0 0' }}>⚠ {aviso}</p>}
     </div>
   );
 }
 
-export const textoRecebido = (pag) =>
-  `✓ Recebido ${formatarMoeda(pag.valor - pag.desconto)}${pag.desconto > 0 ? ` (desconto ${textoDesconto(pag.desconto, pag.valor)})` : ''}${pag.formaPagamento ? ` · ${pag.formaPagamento}` : ''}`;
+export const textoRecebido = (pag) => {
+  const forma = pag.pagamentoDetalhe || pag.formaPagamento;
+  return `✓ Recebido ${formatarMoeda(pag.valor - pag.desconto)}${pag.desconto > 0 ? ` (desconto ${textoDesconto(pag.desconto, pag.valor)})` : ''}${forma ? ` · ${forma}` : ''}`;
+};

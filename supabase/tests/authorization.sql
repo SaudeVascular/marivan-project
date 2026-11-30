@@ -58,6 +58,7 @@ INSERT INTO public.convenios(id,nome) VALUES ('a9000000-0000-4000-8000-000000000
 INSERT INTO public.procedimentos(id,nome) VALUES ('a9000000-0000-4000-8000-000000000010','Procedimento fictício');
 INSERT INTO public.convenio_valores(id,convenio_id,procedimento_id,valor) VALUES ('a9000000-0000-4000-8000-000000000010','a9000000-0000-4000-8000-000000000010','a9000000-0000-4000-8000-000000000010',1);
 INSERT INTO public.cobrancas(id,paciente_id,medico_id,valor) VALUES ('a9000000-0000-4000-8000-000000000010','a9000000-0000-4000-8000-000000000010','a9000000-0000-4000-8000-000000000001',1);
+INSERT INTO public.cobranca_pagamentos(id,cobranca_id,forma_pagamento,valor) VALUES ('a9000000-0000-4000-8000-000000000010','a9000000-0000-4000-8000-000000000010','PIX',1);
 INSERT INTO public.configuracoes_clinica(id,nome) VALUES ('a9000000-0000-4000-8000-000000000010','Clínica fictícia');
 INSERT INTO public.filiais(id,nome) VALUES ('a9000000-0000-4000-8000-000000000010','Filial fictícia');
 INSERT INTO public.auditoria(id,tabela,operacao) VALUES ('a9000000-0000-4000-8000-000000000010','teste','INSERT');
@@ -80,6 +81,9 @@ INSERT INTO matriz VALUES
  ('procedimentos',ARRAY['Financeiro','Administrador'],ARRAY['Financeiro','Administrador'],ARRAY['Financeiro','Administrador'],'nome'),
  ('convenio_valores',ARRAY['Financeiro','Administrador'],ARRAY['Financeiro','Administrador'],ARRAY['Financeiro','Administrador'],'valor'),
  ('cobrancas',ARRAY['Médico','Financeiro','Administrador'],ARRAY['Financeiro','Administrador'],ARRAY['Administrador'],'valor'),
+ -- Partes do pagamento (migração 63): lê quem lê a cobrança; ninguém grava
+ -- direto (só receber_atendimento).
+ ('cobranca_pagamentos',ARRAY['Médico','Financeiro','Administrador'],ARRAY[]::TEXT[],ARRAY[]::TEXT[],'valor'),
  ('configuracoes_clinica',ARRAY['Médico','Enfermeiro(a)','Recepcionista','Financeiro','Administrador'],ARRAY['Administrador'],ARRAY[]::TEXT[],'nome'),
  ('filiais',ARRAY['Médico','Enfermeiro(a)','Recepcionista','Financeiro','Administrador'],ARRAY['Administrador'],ARRAY['Administrador'],'nome'),
  -- Auditoria: ninguém lê a tabela base (migração 36); Administrador lê
@@ -105,7 +109,7 @@ GRANT SELECT ON atores, matriz TO authenticated;
 DO $$
 DECLARE t RECORD; papel TEXT;
 BEGIN
-  PERFORM pg_temp.assert_ok((SELECT count(*)=18 FROM pg_tables WHERE schemaname='public'), 'inventário de 18 tabelas públicas');
+  PERFORM pg_temp.assert_ok((SELECT count(*)=19 FROM pg_tables WHERE schemaname='public'), 'inventário de 19 tabelas públicas');
   FOR t IN SELECT c.oid,c.relname,c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' LOOP
     PERFORM pg_temp.assert_ok(t.relrowsecurity, 'RLS habilitada: ' || t.relname);
     FOREACH papel IN ARRAY ARRAY['anon','authenticated'] LOOP

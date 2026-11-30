@@ -127,7 +127,7 @@ e faça os testes de interface com dados fictícios.
 | Ambiente | Ref | Migrações | Verificação P0 |
 |---|---|---|---|
 | Homologação | `snhmydckyypgucwbsaus` | 01–62 | — (29/11, conferido pelo `migration list`) |
-| Produção | `vhaadfzdvhdztfrilohf` | 01–42 | OK (24/10); **43–62 pendentes** — aplicar logo depois de publicar o site (ver abaixo) |
+| Produção | `vhaadfzdvhdztfrilohf` | 01–42 | OK (24/10); **43–63 pendentes** — aplicar logo depois de publicar o site (ver abaixo) |
 
 A seção seguinte é histórica: a adoção na produção **já foi feita**, em
 23/10/2026, por `scripts/supabase-atualizar-producao.sh`. O diagnóstico
@@ -144,7 +144,7 @@ bash scripts/supabase-push-producao.sh                   # dry-run, para
 CONFIRMAR_PUSH=SIM bash scripts/supabase-push-producao.sh # backup, aplica, P0
 ```
 
-### Publicação de 43–62 (site e banco juntos)
+### Publicação de 43–63 (site e banco juntos)
 
 - 43: auditoria de acesso recusa registro de outro paciente;
 - 44: assinar exige nome, número do conselho e UF no perfil;
@@ -197,6 +197,9 @@ CONFIRMAR_PUSH=SIM bash scripts/supabase-push-producao.sh # backup, aplica, P0
 - 62: assinar conclui o atendimento que o profissional iniciou na Agenda
   mesmo em agendamento de outra data (antes, só o de hoje); conclui também
   os que ficaram presos "Em atendimento" com o registro já assinado.
+- 63: pagamento do particular em mais de uma forma (cartão e PIX, dinheiro e
+  PIX...): partes em cobranca_pagamentos, somando o valor a pagar; a
+  forma vira "Mais de uma forma" e o detalhe aparece para o Financeiro.
 
 O site novo lê o histórico pela função da 48, e o antigo lê direto (e
 passaria a ver o histórico vazio depois da 48). Por isso, como na

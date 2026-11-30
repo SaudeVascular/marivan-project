@@ -89,6 +89,8 @@ await executar(await readFile(new URL('../supabase/tests/agenda_remarcado.sql', 
 console.log('OK: remarcar cria outro agendamento; o original fica Remarcado.');
 await executar(await readFile(new URL('../supabase/tests/atendimento_do_profissional.sql', import.meta.url), 'utf8'));
 console.log('OK: só o profissional do agendamento inicia e conclui; assinar conclui o atendimento de qualquer data.');
+await executar(await readFile(new URL('../supabase/tests/pagamento_dividido.sql', import.meta.url), 'utf8'));
+console.log('OK: pagamento em mais de uma forma, somando o valor a pagar.');
 try {
   await executar(`BEGIN;
     INSERT INTO auth.users(id, email) VALUES (${quote(autor)}, ${quote(`estabilidade-${autor}@example.invalid`)});

@@ -389,3 +389,26 @@ test('paciente novo: cadastro rápido dentro do agendamento, já escolhido para 
   sql(`DELETE FROM public.agendamentos WHERE paciente_id IN (SELECT id FROM public.pacientes WHERE nome ILIKE 'E2E Novo Rapido%');
        DELETE FROM public.pacientes WHERE nome ILIKE 'E2E Novo Rapido%'`);
 });
+
+test('Recepção recebe em cartão e PIX; as duas partes ficam gravadas', async ({ page }) => {
+  const b = idPaciente('E2E Paciente B');
+  limparAtendimentos(b);
+  sql(`INSERT INTO public.agendamentos (paciente_id, medico_id, data, hora, procedimento_id, convenio_id)
+       SELECT '${b}', u.id, (now() AT TIME ZONE 'America/Sao_Paulo')::date, '07:40', p.id, NULL
+         FROM auth.users u, public.procedimentos p WHERE u.email = 'e2e-medico@example.invalid' AND p.nome = 'E2E Consulta'`);
+  sql(`UPDATE public.agendamentos SET status = 'Aguardando' WHERE paciente_id = '${b}'`);
+
+  await entrar(page, 'recepcao');
+  await page.getByRole('button', { name: /^Receber:/ }).click();
+  await page.getByRole('button', { name: '+ Outra forma de pagamento' }).click();
+  await page.getByLabel('Forma de pagamento 1').selectOption('Cartão de Crédito');
+  await page.getByLabel('Valor da forma 1').fill('200');
+  await page.getByLabel('Forma de pagamento 2').selectOption('PIX');
+  await expect(page.getByLabel('Valor da forma 2')).toHaveValue('');
+  await page.getByLabel('Valor da forma 2').fill('100');
+  await expect(page.getByText('✓ Soma confere')).toBeVisible();
+  await page.getByRole('button', { name: 'Confirmar recebimento' }).click();
+  await expect(page.getByText(/Recebido R\$\s*300,00 · Cartão de Crédito R\$ 200,00 \+ PIX R\$ 100,00/)).toBeVisible();
+  expect(sql(`SELECT string_agg(cp.forma_pagamento || ' ' || cp.valor, ', ' ORDER BY cp.valor DESC) FROM public.cobranca_pagamentos cp
+              JOIN public.cobrancas c ON c.id = cp.cobranca_id WHERE c.paciente_id = '${b}'`)).toBe('Cartão de Crédito 200.00, PIX 100.00');
+});
