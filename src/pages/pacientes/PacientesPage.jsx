@@ -7,7 +7,7 @@ import { pacientesService } from '../../services/pacientes.service';
 import { useBuscaPacientes, mesclarPacientes } from '../../hooks/usePacientesCache';
 import { conveniosService } from '../../services/convenios.service';
 import { comTimeout } from '../../utils/comTimeout';
-import { dataBrasileiraParaISO, formatarData, formatarDataDigitada, formatarCPF } from '../../utils/mascaras';
+import { dataBrasileiraParaISO, formatarData, formatarDataDigitada, formatarCPF, formatarTelefone } from '../../utils/mascaras';
 import { cnsValido, cpfValido } from '../../utils/validacaoCadastro';
 import { PacientesDesativados } from './PacientesDesativados';
 
@@ -29,15 +29,6 @@ export function PacientesPage({ setPacientes }) {
   React.useEffect(() => {
     conveniosService.listar().then(setConvenios).catch(() => toast.error('Não foi possível carregar os convênios. Recarregue a página antes de editar o cadastro.'));
   }, [toast]);
-
-  const formatarTelefone = (valor) => {
-    const n = valor.replace(/\D/g, '').slice(0, 11);
-    if (n.length === 0) return '';
-    if (n.length <= 2) return `(${n}`;
-    if (n.length <= 6) return `(${n.slice(0, 2)}) ${n.slice(2)}`;
-    if (n.length <= 10) return `(${n.slice(0, 2)}) ${n.slice(2, 6)}-${n.slice(6)}`;
-    return `(${n.slice(0, 2)}) ${n.slice(2, 7)}-${n.slice(7)}`;
-  };
 
   const formatarCEP = (valor) => {
     const n = valor.replace(/\D/g, '').slice(0, 8);

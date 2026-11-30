@@ -78,6 +78,8 @@ Ferramentas do desenvolvedor → Rede → "Off-line".
 | 5.22 | Como Médico, assinar a consulta (aberta pela Agenda ou pela lista de pacientes) | Volta para a Agenda; o paciente vai para "Atendidos" com status Atendido, e a Recepção vê em até 10 s |
 | 5.23 | Como Administrador com papel clínico, ver na Agenda o paciente de outro médico | Sem "Iniciar atendimento"; assinar um registro desse paciente não conclui o agendamento do outro médico |
 | 5.24 | Como Recepção, abrir o endereço antigo /recepcao | Abre a Agenda; o menu não tem mais "Recepção" |
+| 5.25 | Novo agendamento: clicar em Agendar sem preencher nada | Alerta "Para agendar, falta: …" com paciente, profissional e horário; os campos ficam em vermelho e saem da lista ao serem preenchidos |
+| 5.26 | Novo agendamento: digitar o nome de alguém sem cadastro → "+ Cadastrar … como paciente novo" (ou "+ Paciente novo") | Cadastro rápido (nome, telefone e CPF/nascimento/mãe); ao cadastrar, o paciente já fica escolhido no agendamento e aparece em Pacientes |
 
 ## 6. Backup e restauração (com quem administra a Supabase)
 

@@ -18,7 +18,7 @@ test('agenda → atendimento → cobrança: a Recepção agenda com o procedimen
   await expect(page.getByText('R$ 180,00')).toBeVisible();
   const hora = new Date(Date.now() + 60 * 60 * 1000).toTimeString().slice(0, 5);
   await page.locator('input[type=time]').fill(hora);
-  await page.locator('select').filter({ hasText: 'Não definido' }).selectOption(medica);
+  await page.locator('#agendamento-profissional').selectOption(medica);
   await page.getByRole('button', { name: '✓ Agendar' }).click();
   const linhaA = page.getByRole('table', { name: 'Agendamentos do dia' }).getByRole('row', { name: /E2E Paciente A/i });
   await expect(linhaA).toContainText('E2E Consulta');
@@ -344,4 +344,48 @@ test('Agendar sem escolher o paciente: alerta junto do campo e nada é gravado',
   await page.getByText(/E2E Paciente A/i).last().click();
   await expect(page.getByRole('alert').filter({ hasText: 'Escolha o paciente' })).toHaveCount(0);
   expect(sql('SELECT count(*) FROM public.agendamentos')).toBe(antes);
+});
+
+test('Agendar com campos faltando: o alerta lista exatamente o que falta', async ({ page }) => {
+  await entrar(page, 'recepcao');
+  await page.getByRole('button', { name: '+ Novo agendamento' }).click();
+  await page.getByLabel('Data *').fill('');
+  await page.getByRole('button', { name: '✓ Agendar' }).click();
+  const resumo = page.getByRole('alert', { name: 'O que falta para agendar' });
+  await expect(resumo).toContainText('escolher o paciente');
+  await expect(resumo).toContainText('escolher o profissional');
+  await expect(resumo).toContainText('a data');
+  await expect(resumo).toContainText('o horário');
+  // Preenchendo, cada item sai da lista.
+  await page.locator('#agendamento-profissional').selectOption({ label: 'Médica E2E (Médico)' });
+  await page.getByLabel('Horário *').fill('10:00');
+  await expect(resumo).not.toContainText('profissional');
+  await expect(resumo).not.toContainText('horário');
+  await expect(resumo).toContainText('a data');
+});
+
+test('paciente novo: cadastro rápido dentro do agendamento, já escolhido para agendar', async ({ page }) => {
+  sql(`DELETE FROM public.agendamentos WHERE paciente_id IN (SELECT id FROM public.pacientes WHERE nome ILIKE 'E2E Novo Rapido%');
+       DELETE FROM public.pacientes WHERE nome ILIKE 'E2E Novo Rapido%'`);
+  await entrar(page, 'recepcao');
+  await page.getByRole('button', { name: '+ Novo agendamento' }).click();
+  await page.getByLabel('Buscar paciente').fill('E2E Novo Rapido');
+  await page.getByRole('button', { name: /Cadastrar "E2E Novo Rapido" como paciente novo/ }).click();
+  const cadastro = page.getByRole('region', { name: 'Cadastrar paciente novo' });
+  await expect(cadastro.getByLabel('Nome completo *')).toHaveValue('E2E Novo Rapido');
+  await cadastro.getByRole('button', { name: 'Cadastrar e usar no agendamento' }).click();
+  await expect(cadastro.getByRole('alert')).toContainText('Telefone com DDD');
+  await expect(cadastro.getByRole('alert')).toContainText('CPF, data de nascimento ou nome da mãe');
+  await cadastro.getByLabel('Telefone *').fill('71999990000');
+  await cadastro.getByLabel('Nascimento').fill('10051980');
+  await cadastro.getByRole('button', { name: 'Cadastrar e usar no agendamento' }).click();
+  await expect(cadastro).toHaveCount(0);
+  await expect(page.getByText(/E2e Novo Rapido/i).first()).toBeVisible();
+  await page.locator('#agendamento-profissional').selectOption({ label: 'Médica E2E (Médico)' });
+  await page.getByLabel('Horário *').fill('23:50');
+  await page.getByRole('button', { name: '✓ Agendar' }).click();
+  await expect.poll(() => sql(`SELECT count(*) FROM public.agendamentos a JOIN public.pacientes p ON p.id = a.paciente_id WHERE p.nome ILIKE 'E2E Novo Rapido%'`)).toBe('1');
+  expect(sql(`SELECT telefone || ' ' || nascimento::text FROM public.pacientes WHERE nome ILIKE 'E2E Novo Rapido%'`)).toBe('(71) 99999-0000 1980-05-10');
+  sql(`DELETE FROM public.agendamentos WHERE paciente_id IN (SELECT id FROM public.pacientes WHERE nome ILIKE 'E2E Novo Rapido%');
+       DELETE FROM public.pacientes WHERE nome ILIKE 'E2E Novo Rapido%'`);
 });

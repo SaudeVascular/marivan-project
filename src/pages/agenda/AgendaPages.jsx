@@ -17,10 +17,20 @@ import { horariosService } from '../../services/horarios.service';
 import { conflito, diaDaSemana } from '../../utils/horariosAgenda';
 import { ACAO_PARA_STATUS, ATUALIZAR_AGENDA_MS, PODE_INICIAR, PODE_REMARCAR, PROXIMOS_STATUS, STATUS_CORES, proximosDaRecepcao, rotuloStatus, statusExibido } from './statusAgenda';
 import { RemarcarAgendamento } from './RemarcarAgendamento';
+import { CadastroRapidoPaciente } from './CadastroRapidoPaciente';
 import { AjustarProcedimento, ReceberPagamento, textoRecebido } from './PaineisRecepcao';
 import { cobrancasService } from '../../services/cobrancas.service';
 
 export { STATUS_CORES, PROXIMOS_STATUS };
+
+// Campo obrigatório em falta: borda vermelha.
+const campoFaltando = { borderColor: '#dc2626', boxShadow: '0 0 0 2px #fecaca' };
+const DESCRICAO_FALTA = {
+  Paciente: 'escolher o paciente (ou cadastrar um paciente novo)',
+  Profissional: 'escolher o profissional',
+  Data: 'a data',
+  Horário: 'o horário',
+};
 
 export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, medicoPadrao = '', userId, onCriado, onCancelar }) {
   const [busca, setBusca] = React.useState('');
@@ -37,11 +47,26 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, medi
   const convenios = useConvenios();
   const [salvando, setSalvando] = React.useState(false);
   const [erro, setErro] = React.useState('');
-  const [faltaPaciente, setFaltaPaciente] = React.useState(false);
+  // Campos obrigatórios que faltaram no último "Agendar".
+  const [faltando, setFaltando] = React.useState([]);
+  const falta = (campo) => faltando.includes(campo);
+  const faltaPaciente = falta('Paciente');
   const campoBusca = React.useRef(null);
+  const [cadastrando, setCadastrando] = React.useState(false);
 
   // Busca no servidor (8 primeiros); o escolhido já fica no cache.
-  const { itens: pacientesFiltrados } = useBuscaPacientes(busca, { limite: 8 });
+  const { itens: pacientesFiltrados, carregando: buscandoPaciente } = useBuscaPacientes(busca, { limite: 8 });
+  const escolherPaciente = (p) => {
+    setPacienteId(p.id);
+    setBusca('');
+    setCadastrando(false);
+    setFaltando(f => f.filter(c => c !== 'Paciente'));
+    setCobranca(c => ({ ...c, convenioId: p.convenioId || null }));
+  };
+  // Ao preencher, o campo sai da lista do que falta.
+  React.useEffect(() => {
+    setFaltando(f => f.filter(c => !(c === 'Profissional' && medicoId) && !(c === 'Data' && data) && !(c === 'Horário' && hora)));
+  }, [medicoId, data, hora]);
 
   const pacienteSelecionado = pacientes.find(p => p.id === pacienteId);
 
@@ -59,13 +84,18 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, medi
   const salvar = async (e) => {
     e.preventDefault();
     setErro('');
-    // Paciente primeiro: alerta junto do campo, e o cursor vai para ele.
-    if (!pacienteId) {
-      setFaltaPaciente(true);
-      campoBusca.current?.focus();
+    // Diz exatamente o que faltou; o cursor vai para o paciente, se for ele.
+    const faltou = [
+      !pacienteId && 'Paciente',
+      !medicoId && 'Profissional',
+      !data && 'Data',
+      !hora && 'Horário',
+    ].filter(Boolean);
+    setFaltando(faltou);
+    if (faltou.length) {
+      if (!pacienteId && !cadastrando) campoBusca.current?.focus();
       return;
     }
-    if (!data || !hora) { setErro('Preencha data e horário.'); return; }
     setSalvando(true);
     try {
       // Sem comTimeout por fora: o serviço repete com a mesma operação e
@@ -93,7 +123,14 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, medi
             continuarem à vista. */}
         <div className="agendamento-linha agendamento-linha-1">
           <div style={{ position: 'relative' }}>
-            <label style={rotulo}>Paciente *</label>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px' }}>
+              <label style={rotulo}>Paciente *</label>
+              {!pacienteSelecionado && !cadastrando && (
+                <button type="button" onClick={() => setCadastrando(true)} style={{ background: 'none', border: 'none', color: '#1d4ed8', fontWeight: 'bold', fontSize: '14px', cursor: 'pointer', padding: 0 }}>
+                  + Paciente novo
+                </button>
+              )}
+            </div>
             {pacienteSelecionado ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minHeight: '40px' }}>
                 <strong>{pacienteSelecionado.nome}</strong>{pacienteSelecionado.cpf ? <span style={{ color: '#6b7280' }}>{pacienteSelecionado.cpf}</span> : null}
@@ -102,9 +139,9 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, medi
             ) : (
               <>
                 {/* Acima do campo: a lista de resultados abre embaixo e o cobriria. */}
-                {faltaPaciente && (
+                {faltaPaciente && !cadastrando && (
                   <div role="alert" style={{ color: '#b91c1c', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: '6px', padding: '6px 10px', marginBottom: '4px', fontSize: '14px', fontWeight: 'bold' }}>
-                    ⚠ Escolha o paciente ou digite o nome do paciente{busca.trim() ? ' e clique nele na lista' : ''}.
+                    ⚠ Escolha o paciente ou digite o nome do paciente{busca.trim() ? ' e clique nele na lista' : ''}. Se ele não tem cadastro, use "+ Paciente novo".
                   </div>
                 )}
                 <input
@@ -114,15 +151,23 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, medi
                   value={busca}
                   onChange={e => setBusca(e.target.value)}
                   placeholder="Buscar paciente por nome ou CPF..."
-                  style={{ width: '100%', padding: '8px', minHeight: '40px', ...(faltaPaciente ? { borderColor: '#dc2626', boxShadow: '0 0 0 2px #fecaca' } : {}) }}
+                  style={{ width: '100%', padding: '8px', minHeight: '40px', ...(faltaPaciente ? campoFaltando : {}) }}
                 />
 
-                {pacientesFiltrados.length > 0 && (
+                {busca.trim().length >= 2 && !buscandoPaciente && pacientesFiltrados.length === 0 && !cadastrando && (
+                  <div style={{ position: 'absolute', zIndex: 5, left: 0, right: 0, backgroundColor: 'white', border: '1px solid #e5e7eb', borderRadius: '4px', marginTop: '2px', padding: '8px', boxShadow: '0 4px 12px rgba(0,0,0,0.12)', fontSize: '15px' }}>
+                    Nenhum paciente encontrado.{' '}
+                    <button type="button" onClick={() => setCadastrando(true)} style={{ color: '#1d4ed8', fontWeight: 'bold', cursor: 'pointer' }}>
+                      + Cadastrar "{busca.trim()}" como paciente novo
+                    </button>
+                  </div>
+                )}
+                {pacientesFiltrados.length > 0 && !cadastrando && (
                   <div style={{ position: 'absolute', zIndex: 5, left: 0, right: 0, backgroundColor: 'white', border: '1px solid #e5e7eb', borderRadius: '4px', marginTop: '2px', maxHeight: '220px', overflow: 'auto', boxShadow: '0 4px 12px rgba(0,0,0,0.12)' }}>
                     {pacientesFiltrados.map(p => (
                       <div
                         key={p.id}
-                        onClick={() => { setPacienteId(p.id); setBusca(''); setFaltaPaciente(false); setCobranca(c => ({ ...c, convenioId: p.convenioId || null })); }}
+                        onClick={() => escolherPaciente(p)}
                         style={{ padding: '8px', cursor: 'pointer', borderBottom: '1px solid #f3f4f6', fontSize: '16px' }}
                       >
                         {p.nome} {p.cpf ? `— ${p.cpf}` : ''}
@@ -134,9 +179,9 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, medi
             )}
           </div>
           <div>
-            <label htmlFor="agendamento-profissional" style={rotulo}>Profissional</label>
-            <select id="agendamento-profissional" value={medicoId} onChange={e => setMedicoId(e.target.value)} style={{ width: '100%' }}>
-              <option value="">Não definido</option>
+            <label htmlFor="agendamento-profissional" style={rotulo}>Profissional *</label>
+            <select id="agendamento-profissional" value={medicoId} onChange={e => setMedicoId(e.target.value)} aria-invalid={falta('Profissional')} style={{ width: '100%', ...(falta('Profissional') ? campoFaltando : {}) }}>
+              <option value="">Escolha o profissional...</option>
               {profissionais.map(p => (
                 <option key={p.id} value={p.id}>{p.nome} ({p.funcao})</option>
               ))}
@@ -152,6 +197,11 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, medi
             </select>
           </div>
         </div>
+        {cadastrando && (
+          <CadastroRapidoPaciente nomeInicial={/^[\d.\-/\s]+$/.test(busca) ? '' : busca.trim()} convenios={convenios}
+            onCancelar={() => setCadastrando(false)}
+            onCadastrado={(novo) => escolherPaciente(novo)} />
+        )}
         {!medicoId && <div style={{ fontSize: '14px', color: '#6b7280', margin: '-4px 0 8px' }}>Escolha o profissional para ver os horários livres na agenda dele.</div>}
 
         {medicoId && (
@@ -164,11 +214,11 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, medi
         <div className="agendamento-linha agendamento-linha-2">
           <div>
             <label htmlFor="agendamento-data" style={rotulo}>Data *</label>
-            <input id="agendamento-data" type="date" required value={data} onChange={e => setData(e.target.value)} style={{ width: '100%', padding: '8px' }} />
+            <input id="agendamento-data" type="date" required value={data} onChange={e => setData(e.target.value)} aria-invalid={falta('Data')} style={{ width: '100%', padding: '8px', ...(falta('Data') ? campoFaltando : {}) }} />
           </div>
           <div>
             <label htmlFor="agendamento-hora" style={rotulo}>Horário *</label>
-            <input id="agendamento-hora" type="time" required value={hora} onChange={e => setHora(e.target.value)} style={{ width: '100%', padding: '8px' }} />
+            <input id="agendamento-hora" type="time" required value={hora} onChange={e => setHora(e.target.value)} aria-invalid={falta('Horário')} style={{ width: '100%', padding: '8px', ...(falta('Horário') ? campoFaltando : {}) }} />
           </div>
           <SeletorProcedimento compacto convenios={convenios} convenioId={cobranca.convenioId} procedimentoId={cobranca.procedimentoId} onChange={setCobranca} />
         </div>
@@ -178,13 +228,18 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, medi
           </p>
         )}
 
+        {faltando.length > 0 && (
+          <div role="alert" aria-label="O que falta para agendar" style={{ color: '#b91c1c', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: '6px', padding: '8px 12px', margin: '0 0 10px', fontSize: '15px' }}>
+            <strong>⚠ Para agendar, falta:</strong> {faltando.map(c => DESCRICAO_FALTA[c]).join(' · ')}.
+          </div>
+        )}
         <div className="agendamento-linha agendamento-linha-3">
           <div>
             <label htmlFor="agendamento-obs" style={rotulo}>Observações</label>
             <input id="agendamento-obs" value={observacoes} onChange={e => setObservacoes(e.target.value)} style={{ width: '100%', padding: '8px' }} />
           </div>
           <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end' }}>
-            <button type="submit" disabled={salvando} style={{ padding: '9px 20px', backgroundColor: salvando ? '#9ca3af' : '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: salvando ? 'not-allowed' : 'pointer', fontWeight: 'bold' }}>
+            <button type="submit" disabled={salvando || cadastrando} title={cadastrando ? 'Termine ou cancele o cadastro do paciente novo' : undefined} style={{ padding: '9px 20px', backgroundColor: salvando ? '#9ca3af' : '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: salvando ? 'not-allowed' : 'pointer', fontWeight: 'bold' }}>
               {salvando ? 'Salvando...' : '✓ Agendar'}
             </button>
             <button type="button" onClick={onCancelar} style={{ padding: '9px 20px', backgroundColor: '#f3f4f6', color: '#374151', border: '1px solid #d1d5db', borderRadius: '4px', cursor: 'pointer' }}>

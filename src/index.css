@@ -482,6 +482,7 @@ select:not([multiple]):disabled {
 .agendamento-linha-1 { grid-template-columns: 2fr 1.5fr 0.7fr; }
 .agendamento-linha-2 { grid-template-columns: 1fr 0.7fr 1.2fr 1.8fr 0.9fr; }
 .agendamento-linha-3 { grid-template-columns: 1fr auto; align-items: end; }
+.cadastro-rapido { display: grid; gap: 10px; grid-template-columns: 2fr 1fr 1.2fr; }
 
 /* Document print preview */
 .doc-preview {
@@ -495,6 +496,7 @@ select:not([multiple]):disabled {
 @media (max-width: 1024px) {
   .agendamento-linha-1 { grid-template-columns: 1fr 1fr; }
   .agendamento-linha-2 { grid-template-columns: 1fr 1fr 1fr; }
+  .cadastro-rapido { grid-template-columns: 1fr 1fr; }
   .pep-outer {
     padding: 16px;
   }
@@ -607,7 +609,8 @@ select:not([multiple]):disabled {
   .form-grid-3col,
   .form-grid-2col,
   .agenda-vagas,
-  .agendamento-linha {
+  .agendamento-linha,
+  .cadastro-rapido {
     grid-template-columns: 1fr;
   }
 
