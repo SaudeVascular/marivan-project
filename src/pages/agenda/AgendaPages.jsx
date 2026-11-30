@@ -77,9 +77,7 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, medi
 
   const rotulo = { fontSize: '15px', fontWeight: 'bold', display: 'block', marginBottom: '3px' };
   return (
-    <div style={{ backgroundColor: 'white', padding: '14px 16px', borderRadius: '8px', marginBottom: '16px', boxShadow: '0 1px 4px rgba(0,0,0,0.08)' }}>
-      <h3 style={{ margin: '0 0 10px' }}>Novo agendamento</h3>
-      <form onSubmit={salvar}>
+    <form onSubmit={salvar} aria-label="Novo agendamento">
         {erro && <p style={{ color: '#dc2626', fontSize: '16px', margin: '0 0 8px' }}>{erro}</p>}
 
         {/* Formulário compacto (3 linhas), para a agenda e o calendário
@@ -175,15 +173,20 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, medi
             </button>
           </div>
         </div>
-      </form>
-    </div>
+    </form>
   );
 }
 
 const agoraEmMinutos = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
-const celula = { padding: '10px 12px', verticalAlign: 'top', borderBottom: '1px solid #eee', overflowWrap: 'anywhere' };
-const cabecalho = { ...celula, whiteSpace: 'nowrap', textAlign: 'left', fontSize: '14px', color: '#4b5563', backgroundColor: '#f8fafc', borderBottom: '1px solid #e5e7eb' };
-const botaoAcao = { padding: '4px 9px', fontSize: '14px', backgroundColor: '#f3f4f6', border: '1px solid #d1d5db', borderRadius: '4px' };
+// Lista do dia em letra menor: cabe mais na tela sem embaralhar as colunas.
+const celula = { padding: '7px 10px', verticalAlign: 'top', borderBottom: '1px solid #eee', overflowWrap: 'anywhere' };
+const cabecalho = { ...celula, whiteSpace: 'nowrap', textAlign: 'left', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.03em', color: '#4b5563', backgroundColor: '#f8fafc', borderBottom: '1px solid #e5e7eb' };
+const botaoAcao = { padding: '3px 8px', fontSize: '12.5px', backgroundColor: '#f3f4f6', border: '1px solid #d1d5db', borderRadius: '4px' };
+const etiquetaStatus = { display: 'inline-block', color: 'white', padding: '2px 9px', borderRadius: '10px', fontSize: '12px', fontWeight: 'bold', whiteSpace: 'nowrap' };
+const textoMenor = { fontSize: '12px', color: '#6b7280' };
+// Os dois quadros da página: "Novo agendamento" e "Agenda vigente".
+const quadro = (cor) => ({ backgroundColor: 'white', borderRadius: '8px', boxShadow: '0 1px 4px rgba(0,0,0,0.08)', borderTop: `4px solid ${cor}`, padding: '14px 16px', marginBottom: '18px' });
+const tituloQuadro = { margin: 0, fontSize: '18px' };
 
 export function AgendaPage({ pacientes }) {
   const toast = useToast();
@@ -356,17 +359,17 @@ export function AgendaPage({ pacientes }) {
       {fazRecepcao && (() => {
         const telefone = pacientes.find(p => p.id === ag.pacienteId)?.telefone;
         return telefone
-          ? <div style={{ fontSize: '13px' }}><a href={`tel:${telefone.replace(/\D/g, '')}`} style={{ color: '#0369a1', textDecoration: 'none' }}>📞 {telefone}</a></div>
+          ? <div style={{ fontSize: '12px' }}><a href={`tel:${telefone.replace(/\D/g, '')}`} style={{ color: '#0369a1', textDecoration: 'none' }}>📞 {telefone}</a></div>
           : null;
       })()}
-      {ag.observacoes && <div style={{ fontSize: '13px', color: '#6b7280' }}>{ag.observacoes}</div>}
+      {ag.observacoes && <div style={textoMenor}>{ag.observacoes}</div>}
     </td>
   );
   const celulaProcedimento = (ag) => (
     <td style={celula}>
       {nomeProcedimento(ag)}
-      <div style={{ fontSize: '13px', color: '#6b7280' }}>{nomeConvenio(ag)} · {ag.duracaoMin} min</div>
-      {fazRecepcao && pagamentos[ag.id]?.status === 'Pago' && <div style={{ fontSize: '13px', color: '#065f46', fontWeight: 'bold' }}>{textoRecebido(pagamentos[ag.id])}</div>}
+      <div style={textoMenor}>{nomeConvenio(ag)} · {ag.duracaoMin} min</div>
+      {fazRecepcao && pagamentos[ag.id]?.status === 'Pago' && <div style={{ fontSize: '12px', color: '#065f46', fontWeight: 'bold' }}>{textoRecebido(pagamentos[ag.id])}</div>}
     </td>
   );
   // Botões da Recepção para ajustar o procedimento e receber.
@@ -432,62 +435,76 @@ export function AgendaPage({ pacientes }) {
       <Header />
       <Link to="/pacientes">← Voltar</Link>
 
-      <h2 style={{ marginTop: '20px' }}>{veTodos ? 'Agenda' : 'Minha agenda'}</h2>
+      <h2 style={{ margin: '16px 0 12px' }}>{veTodos ? 'Agenda' : 'Minha agenda'}</h2>
 
-      <div style={{ display: 'flex', alignItems: 'flex-end', gap: '10px', marginBottom: '16px', flexWrap: 'wrap' }}>
+      {/* Quadro 1: marcar um paciente. */}
+      {podeEditarAgenda && (
+        <section aria-label="Quadro novo agendamento" style={quadro('#16a34a')}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: mostrarForm ? '12px' : 0 }}>
+            <h3 style={tituloQuadro}>➕ Novo agendamento</h3>
+            {!mostrarForm && (
+              <>
+                <span style={{ color: '#6b7280', fontSize: '14px' }}>Escolha paciente, profissional e um horário livre na agenda dele.</span>
+                <button onClick={() => setMostrarForm(true)} style={{ marginLeft: 'auto', padding: '8px 16px', backgroundColor: '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
+                  + Novo agendamento
+                </button>
+              </>
+            )}
+          </div>
+          {mostrarForm && (
+            <NovoAgendamentoForm
+              pacientes={pacientes}
+              profissionais={profissionais}
+              dataPadrao={dataSelecionada}
+              medicoPadrao={filtroProfissional}
+              userId={user?.id}
+              onCancelar={() => setMostrarForm(false)}
+              onCriado={(novo) => {
+                setMostrarForm(false);
+                if (novo.recuperado) toast.warning('Um agendamento salvo antes, sem confirmação na hora, já estava gravado e foi recuperado. Confira-o; se precisar de outro, crie de novo.');
+                if (novo.data === dataSelecionada) {
+                  setAgendamentos(prev => [...prev.filter(a => a.id !== novo.id), novo].sort((a, b) => a.hora.localeCompare(b.hora)));
+                }
+              }}
+            />
+          )}
+        </section>
+      )}
+
+      {/* Quadro 2: a agenda do dia, por profissional. */}
+      <section aria-label="Quadro agenda vigente" style={quadro('#0369a1')}>
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: '10px', marginBottom: '14px', flexWrap: 'wrap' }}>
+        <h3 style={{ ...tituloQuadro, alignSelf: 'center', marginRight: '6px' }}>📅 {veTodos ? 'Agenda vigente' : 'Meus pacientes'}</h3>
         {veTodos && (
           <div>
-            <label htmlFor="agenda-filtro-profissional" style={{ display: 'block', fontWeight: 'bold', fontSize: '15px', marginBottom: '4px' }}>Profissional</label>
-            <select id="agenda-filtro-profissional" value={filtroProfissional} onChange={e => setFiltroProfissional(e.target.value)} style={{ fontSize: '17px', minWidth: '300px' }}>
+            <label htmlFor="agenda-filtro-profissional" style={{ display: 'block', fontWeight: 'bold', fontSize: '13px', marginBottom: '3px' }}>Profissional</label>
+            <select id="agenda-filtro-profissional" value={filtroProfissional} onChange={e => setFiltroProfissional(e.target.value)} style={{ fontSize: '16px', minWidth: '280px' }}>
               <option value="">Todos os profissionais</option>
               {profissionais.map(p => <option key={p.id} value={p.id}>{p.nome}{p.id === user?.id ? ' (eu)' : ''}</option>)}
             </select>
           </div>
         )}
-        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-          <button onClick={() => mudarDia(-1)} style={{ padding: '8px 12px', cursor: 'pointer' }}>← Dia anterior</button>
-          <input type="date" aria-label="Dia da agenda" value={dataSelecionada} onChange={e => setDataSelecionada(e.target.value)} style={{ padding: '8px' }} />
-          <button onClick={() => mudarDia(1)} style={{ padding: '8px 12px', cursor: 'pointer' }}>Dia seguinte →</button>
-          <button onClick={() => setDataSelecionada(hojeISO)} style={{ padding: '8px 12px', cursor: 'pointer' }}>Hoje</button>
+        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginLeft: 'auto' }}>
+          <button onClick={() => mudarDia(-1)} style={{ padding: '7px 11px', cursor: 'pointer' }}>← Dia anterior</button>
+          <input type="date" aria-label="Dia da agenda" value={dataSelecionada} onChange={e => setDataSelecionada(e.target.value)} style={{ padding: '7px' }} />
+          <button onClick={() => mudarDia(1)} style={{ padding: '7px 11px', cursor: 'pointer' }}>Dia seguinte →</button>
+          <button onClick={() => setDataSelecionada(hojeISO)} style={{ padding: '7px 11px', cursor: 'pointer' }}>Hoje</button>
         </div>
-        {!mostrarForm && podeEditarAgenda && (
-          <button onClick={() => setMostrarForm(true)} style={{ marginLeft: 'auto', padding: '8px 16px', backgroundColor: '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
-            + Novo agendamento
-          </button>
-        )}
       </div>
-
-      {mostrarForm && podeEditarAgenda && (
-        <NovoAgendamentoForm
-          pacientes={pacientes}
-          profissionais={profissionais}
-          dataPadrao={dataSelecionada}
-          medicoPadrao={filtroProfissional}
-          userId={user?.id}
-          onCancelar={() => setMostrarForm(false)}
-          onCriado={(novo) => {
-            setMostrarForm(false);
-            if (novo.recuperado) toast.warning('Um agendamento salvo antes, sem confirmação na hora, já estava gravado e foi recuperado. Confira-o; se precisar de outro, crie de novo.');
-            if (novo.data === dataSelecionada) {
-              setAgendamentos(prev => [...prev.filter(a => a.id !== novo.id), novo].sort((a, b) => a.hora.localeCompare(b.hora)));
-            }
-          }}
-        />
-      )}
 
       {erro && <p style={{ color: '#dc2626' }}>{erro}</p>}
 
       <div className="agenda-vagas">
-        <div role="region" aria-label="Calendário da agenda" style={{ backgroundColor: 'white', borderRadius: '8px', boxShadow: '0 1px 4px rgba(0,0,0,0.08)', padding: '12px' }}>
+        <div role="region" aria-label="Calendário da agenda" style={{ backgroundColor: 'white', borderRadius: '8px', border: '1px solid #e5e7eb', padding: '12px' }}>
           <CalendarioMes mes={mes} onMudarMes={setMes} data={dataSelecionada} onEscolher={setDataSelecionada} situacao={situacaoDia}
             legenda={[{ cor: '#1d4ed8', texto: 'com pacientes' }, ...(horariosDoFiltro.length ? [{ cor: '#d1d5db', texto: 'não atende' }] : [])]} />
         </div>
 
         <div style={{ minWidth: 0 }}>
-          <div style={{ backgroundColor: 'white', borderRadius: '8px', boxShadow: '0 1px 4px rgba(0,0,0,0.08)', overflow: 'hidden' }}>
+          <div style={{ backgroundColor: 'white', borderRadius: '8px', border: '1px solid #e5e7eb', overflow: 'hidden' }}>
             <div style={{ padding: '12px 16px', borderBottom: '1px solid #e5e7eb' }}>
               <strong>{rotuloLongo(dataSelecionada)}</strong>
-              <span style={{ marginLeft: '8px', color: '#6b7280', fontSize: '15px' }}>
+              <span style={{ marginLeft: '8px', color: '#6b7280', fontSize: '13px' }}>
                 {carregando ? '' : `${emAberto.length} a atender${souEuNoFiltro ? ' na sua agenda' : (filtroProfissional ? ` de ${nomeProfissional(filtroProfissional)}` : '')}`}
               </span>
             </div>
@@ -499,14 +516,14 @@ export function AgendaPage({ pacientes }) {
               <div style={{ overflowX: 'auto' }}>
                 {/* Colunas de largura fixa: um procedimento de nome longo quebra
                     linha na própria coluna e o status fica sempre no lugar. */}
-                <table aria-label="Agendamentos do dia" style={{ width: '100%', minWidth: '860px', borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: '15px' }}>
+                <table aria-label="Agendamentos do dia" style={{ width: '100%', minWidth: '860px', borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: '13.5px' }}>
                   <colgroup>
-                    <col style={{ width: '82px' }} />
+                    <col style={{ width: '78px' }} />
                     <col />
                     <col />
                     <col style={{ width: '17%' }} />
-                    <col style={{ width: '135px' }} />
-                    <col style={{ width: fazRecepcao ? '270px' : '230px' }} />
+                    <col style={{ width: '112px' }} />
+                    <col style={{ width: fazRecepcao ? '240px' : '200px' }} />
                   </colgroup>
                   <thead>
                     <tr>
@@ -531,10 +548,10 @@ export function AgendaPage({ pacientes }) {
                             {celulaProcedimento(ag)}
                             <td style={celula}>{nomeProfissional(ag.medicoId)}</td>
                             <td style={celula}>
-                              <span data-status={ag.status} style={{ display: 'inline-block', backgroundColor: status.cor, color: 'white', padding: '3px 10px', borderRadius: '12px', fontSize: '14px', fontWeight: 'bold', whiteSpace: 'nowrap' }}>
+                              <span data-status={ag.status} style={{ ...etiquetaStatus, backgroundColor: status.cor }}>
                                 {status.rotulo}
                               </span>
-                              {ag.status === 'Remarcado' && remarcadoPara(ag) && <div style={{ fontSize: '12px', color: '#6b7280', marginTop: '2px' }}>{remarcadoPara(ag)}</div>}
+                              {ag.status === 'Remarcado' && remarcadoPara(ag) && <div style={{ ...textoMenor, marginTop: '2px' }}>{remarcadoPara(ag)}</div>}
                             </td>
                             <td style={celula}>
                               <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
@@ -579,19 +596,19 @@ export function AgendaPage({ pacientes }) {
 
           {/* Atendidos do dia, à parte: o profissional reabre o prontuário daqui. */}
           {!carregando && atendidos.length > 0 && (
-            <div style={{ backgroundColor: 'white', borderRadius: '8px', boxShadow: '0 1px 4px rgba(0,0,0,0.08)', overflow: 'hidden', marginTop: '16px' }}>
+            <div style={{ backgroundColor: 'white', borderRadius: '8px', border: '1px solid #e5e7eb', overflow: 'hidden', marginTop: '16px' }}>
               <div style={{ padding: '12px 16px', borderBottom: '1px solid #e5e7eb', backgroundColor: '#f0fdf4' }}>
                 <strong style={{ color: '#166534' }}>✓ Atendidos</strong>
-                <span style={{ marginLeft: '8px', color: '#6b7280', fontSize: '15px' }}>{atendidos.length} paciente{atendidos.length === 1 ? '' : 's'}</span>
+                <span style={{ marginLeft: '8px', color: '#6b7280', fontSize: '13px' }}>{atendidos.length} paciente{atendidos.length === 1 ? '' : 's'}</span>
               </div>
               <div style={{ overflowX: 'auto' }}>
-                <table aria-label="Pacientes atendidos" style={{ width: '100%', minWidth: '720px', borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: '15px' }}>
+                <table aria-label="Pacientes atendidos" style={{ width: '100%', minWidth: '720px', borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: '13.5px' }}>
                   <colgroup>
-                    <col style={{ width: '82px' }} />
+                    <col style={{ width: '78px' }} />
                     <col />
                     <col />
                     <col style={{ width: '17%' }} />
-                    <col style={{ width: '135px' }} />
+                    <col style={{ width: '112px' }} />
                     <col style={{ width: atende || fazRecepcao ? '200px' : '0' }} />
                   </colgroup>
                   <thead>
@@ -613,7 +630,7 @@ export function AgendaPage({ pacientes }) {
                         {celulaProcedimento(ag)}
                         <td style={celula}>{nomeProfissional(ag.medicoId)}</td>
                         <td style={celula}>
-                          <span data-status={ag.status} style={{ display: 'inline-block', backgroundColor: STATUS_CORES.Realizado, color: 'white', padding: '3px 10px', borderRadius: '12px', fontSize: '14px', fontWeight: 'bold', whiteSpace: 'nowrap' }}>
+                          <span data-status={ag.status} style={{ ...etiquetaStatus, backgroundColor: STATUS_CORES.Realizado }}>
                             {rotuloStatus(ag.status)}
                           </span>
                         </td>
@@ -639,6 +656,7 @@ export function AgendaPage({ pacientes }) {
           )}
         </div>
       </div>
+      </section>
     </div>
   );
 }
