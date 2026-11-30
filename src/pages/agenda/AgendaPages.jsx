@@ -37,6 +37,8 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, medi
   const convenios = useConvenios();
   const [salvando, setSalvando] = React.useState(false);
   const [erro, setErro] = React.useState('');
+  const [faltaPaciente, setFaltaPaciente] = React.useState(false);
+  const campoBusca = React.useRef(null);
 
   // Busca no servidor (8 primeiros); o escolhido já fica no cache.
   const { itens: pacientesFiltrados } = useBuscaPacientes(busca, { limite: 8 });
@@ -57,7 +59,12 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, medi
   const salvar = async (e) => {
     e.preventDefault();
     setErro('');
-    if (!pacienteId) { setErro('Selecione um paciente.'); return; }
+    // Paciente primeiro: alerta junto do campo, e o cursor vai para ele.
+    if (!pacienteId) {
+      setFaltaPaciente(true);
+      campoBusca.current?.focus();
+      return;
+    }
     if (!data || !hora) { setErro('Preencha data e horário.'); return; }
     setSalvando(true);
     try {
@@ -77,7 +84,9 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, medi
 
   const rotulo = { fontSize: '15px', fontWeight: 'bold', display: 'block', marginBottom: '3px' };
   return (
-    <form onSubmit={salvar} aria-label="Novo agendamento">
+    // noValidate: os avisos são os da tela (o do navegador sobre o horário
+    // aparecia antes do aviso de paciente não escolhido).
+    <form onSubmit={salvar} noValidate aria-label="Novo agendamento">
         {erro && <p style={{ color: '#dc2626', fontSize: '16px', margin: '0 0 8px' }}>{erro}</p>}
 
         {/* Formulário compacto (3 linhas), para a agenda e o calendário
@@ -92,18 +101,28 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, medi
               </div>
             ) : (
               <>
+                {/* Acima do campo: a lista de resultados abre embaixo e o cobriria. */}
+                {faltaPaciente && (
+                  <div role="alert" style={{ color: '#b91c1c', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: '6px', padding: '6px 10px', marginBottom: '4px', fontSize: '14px', fontWeight: 'bold' }}>
+                    ⚠ Escolha o paciente ou digite o nome do paciente{busca.trim() ? ' e clique nele na lista' : ''}.
+                  </div>
+                )}
                 <input
+                  ref={campoBusca}
+                  aria-label="Buscar paciente"
+                  aria-invalid={faltaPaciente}
                   value={busca}
                   onChange={e => setBusca(e.target.value)}
                   placeholder="Buscar paciente por nome ou CPF..."
-                  style={{ width: '100%', padding: '8px', minHeight: '40px' }}
+                  style={{ width: '100%', padding: '8px', minHeight: '40px', ...(faltaPaciente ? { borderColor: '#dc2626', boxShadow: '0 0 0 2px #fecaca' } : {}) }}
                 />
+
                 {pacientesFiltrados.length > 0 && (
                   <div style={{ position: 'absolute', zIndex: 5, left: 0, right: 0, backgroundColor: 'white', border: '1px solid #e5e7eb', borderRadius: '4px', marginTop: '2px', maxHeight: '220px', overflow: 'auto', boxShadow: '0 4px 12px rgba(0,0,0,0.12)' }}>
                     {pacientesFiltrados.map(p => (
                       <div
                         key={p.id}
-                        onClick={() => { setPacienteId(p.id); setBusca(''); setCobranca(c => ({ ...c, convenioId: p.convenioId || null })); }}
+                        onClick={() => { setPacienteId(p.id); setBusca(''); setFaltaPaciente(false); setCobranca(c => ({ ...c, convenioId: p.convenioId || null })); }}
                         style={{ padding: '8px', cursor: 'pointer', borderBottom: '1px solid #f3f4f6', fontSize: '16px' }}
                       >
                         {p.nome} {p.cpf ? `— ${p.cpf}` : ''}

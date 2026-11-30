@@ -329,3 +329,19 @@ test('atendimento iniciado num agendamento de amanhã também vira Atendido ao a
   await expect(page).toHaveURL(/\/agenda$/);
   await expect.poll(() => sql(`SELECT status FROM public.agendamentos WHERE paciente_id = '${a}'`), { timeout: 15000 }).toBe('Realizado');
 });
+
+test('Agendar sem escolher o paciente: alerta junto do campo e nada é gravado', async ({ page }) => {
+  const antes = sql('SELECT count(*) FROM public.agendamentos');
+  await entrar(page, 'recepcao');
+  await page.getByRole('button', { name: '+ Novo agendamento' }).click();
+  await page.getByRole('button', { name: '✓ Agendar' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Escolha o paciente ou digite o nome do paciente' })).toBeVisible();
+  await expect(page.getByLabel('Buscar paciente')).toBeFocused();
+  // Digitou mas não clicou na lista: o alerta diz o que falta.
+  await page.getByLabel('Buscar paciente').fill('E2E Paciente');
+  await page.getByRole('button', { name: '✓ Agendar' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'e clique nele na lista' })).toBeVisible();
+  await page.getByText(/E2E Paciente A/i).last().click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Escolha o paciente' })).toHaveCount(0);
+  expect(sql('SELECT count(*) FROM public.agendamentos')).toBe(antes);
+});
