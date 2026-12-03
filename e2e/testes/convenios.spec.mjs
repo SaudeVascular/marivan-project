@@ -81,8 +81,9 @@ test('relatório de produção: a médica vê e imprime a própria; o Financeiro
        UPDATE public.cobrancas SET status = 'Pago' WHERE paciente_id = '${b}' AND data_cobranca = DATE '2026-01-15'`);
 
   await entrar(page, 'medico');
-  // O "Financeiro" do médico abre direto o relatório de produção.
-  await page.getByRole('link', { name: /Financeiro/ }).click();
+  // O médico tem o "Produção", como os demais profissionais (sem "Financeiro").
+  await expect(page.getByRole('link', { name: /Financeiro/ })).toHaveCount(0);
+  await page.getByRole('link', { name: /Produção/ }).click();
   await expect(page).toHaveURL(/\/financeiro\/producao$/);
   await page.goto('/financeiro'); // endereço antigo também leva ao relatório
   await expect(page).toHaveURL(/\/financeiro\/producao$/);

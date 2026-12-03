@@ -149,10 +149,8 @@ export function Header() {
           <Link to="/enfermagem" style={linkCabecalho}>🩺 Enfermagem</Link>
         )}
         {FUNCOES_FINANCEIRO.includes(funcao) && <Link to="/financeiro" style={linkCabecalho}>💰 Financeiro</Link>}
-        {/* Médico: o Financeiro dele é o relatório de produção. */}
-        {funcao === 'Médico' && <Link to="/financeiro/producao" style={linkCabecalho}>💰 Financeiro</Link>}
-        {/* Demais profissionais de saúde: só o relatório da própria produção. */}
-        {FUNCOES_CLINICAS.includes(funcao) && funcao !== 'Médico' && <Link to="/financeiro/producao" style={linkCabecalho}>📊 Produção</Link>}
+        {/* Profissionais de saúde (médico incluído): só o relatório da própria produção. */}
+        {FUNCOES_CLINICAS.includes(funcao) && <Link to="/financeiro/producao" style={linkCabecalho}>📊 Produção</Link>}
         {funcao === 'Administrador' && <Link to="/painel" style={linkCabecalho}>⚙️ Administração</Link>}
         <button
           onClick={handleLogout}
