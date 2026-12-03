@@ -345,6 +345,7 @@ export function FinanceiroPage({ pacientes }) {
         {podeGerenciar && (
           <>
             <Link to="/financeiro/config" style={{ padding: '8px 12px', fontSize: '16px', textDecoration: 'none', color: '#374151', border: '1px solid #d1d5db', borderRadius: '4px' }}>⚙️ Convênios e tabelas</Link>
+            <Link to="/financeiro/guias" style={{ padding: '8px 12px', fontSize: '16px', textDecoration: 'none', color: '#374151', border: '1px solid #d1d5db', borderRadius: '4px' }}>📋 Guias de convênio</Link>
             {!mostrarForm && (
               <button onClick={() => setMostrarForm(true)} style={{ marginLeft: 'auto', padding: '8px 16px', backgroundColor: '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
                 + Nova cobrança

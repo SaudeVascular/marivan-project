@@ -18,7 +18,7 @@ import { conflito, diaDaSemana } from '../../utils/horariosAgenda';
 import { ACAO_PARA_STATUS, ATUALIZAR_AGENDA_MS, PODE_INICIAR, PODE_REMARCAR, PROXIMOS_STATUS, STATUS_CORES, proximosDaRecepcao, rotuloStatus, statusExibido } from './statusAgenda';
 import { RemarcarAgendamento } from './RemarcarAgendamento';
 import { CadastroRapidoPaciente } from './CadastroRapidoPaciente';
-import { AjustarProcedimento, ReceberPagamento, textoRecebido } from './PaineisRecepcao';
+import { AjustarProcedimento, ReceberPagamento, RegistrarAutorizacao, textoRecebido } from './PaineisRecepcao';
 import { cobrancasService } from '../../services/cobrancas.service';
 
 export { STATUS_CORES, PROXIMOS_STATUS };
@@ -294,7 +294,7 @@ export function AgendaPage({ pacientes }) {
   const [erro, setErro] = React.useState('');
   const [mostrarForm, setMostrarForm] = React.useState(false);
   const [processandoId, setProcessandoId] = React.useState(null);
-  // Painel aberto embaixo da linha: { id, tipo: 'remarcar' | 'ajustar' | 'receber' }.
+  // Painel aberto embaixo da linha: { id, tipo: 'remarcar' | 'ajustar' | 'receber' | 'autorizacao' }.
   const [painel, setPainel] = React.useState(null);
   const alternarPainel = (ag, tipo) => setPainel(p => (p?.id === ag.id && p.tipo === tipo ? null : { id: ag.id, tipo }));
   // O que já foi recebido em cada agendamento do dia (migração 54).
@@ -397,6 +397,16 @@ export function AgendaPage({ pacientes }) {
     }
     return { alerta: false, texto: `${p.carteirinhaNumero}${p.carteirinhaValidade ? ` · válida até ${p.carteirinhaValidade.slice(5, 7)}/${p.carteirinhaValidade.slice(0, 4)}` : ''}` };
   };
+  // Autorização prévia (migração 65): procedimento que exige senha, em
+  // convênio de operadora, ou que já tem senha registrada.
+  const precisaAutorizacao = (ag) => !ehParticular(ag)
+    && (!!catalogo.find(p => p.id === ag.procedimentoId)?.exigeAutorizacao || !!ag.senhaAutorizacao);
+  const situacaoAutorizacao = (ag) => {
+    if (!precisaAutorizacao(ag)) return null;
+    if (!ag.senhaAutorizacao) return { alerta: true, texto: 'Falta a senha de autorização' };
+    if (ag.autorizacaoValidade && ag.autorizacaoValidade < ag.data) return { alerta: true, texto: `Senha ${ag.senhaAutorizacao} vencida` };
+    return { alerta: false, texto: `Senha ${ag.senhaAutorizacao}${ag.autorizacaoValidade ? ` · válida até ${ag.autorizacaoValidade.split('-').reverse().join('/')}` : ''}` };
+  };
   const podeAjustar = (ag) => fazRecepcao && ['Agendado', 'Confirmado', 'Aguardando', 'Em atendimento'].includes(ag.status);
 
   // Iniciar atendimento: Em atendimento (passando por Aguardando se a
@@ -466,6 +476,13 @@ export function AgendaPage({ pacientes }) {
     <td style={celula}>
       {nomeProcedimento(ag)}
       <div style={textoMenor}>{nomeConvenio(ag)} · {ag.duracaoMin} min</div>
+      {fazRecepcao && (() => {
+        const aut = situacaoAutorizacao(ag);
+        if (!aut) return null;
+        return aut.alerta
+          ? <div style={{ fontSize: '12px', color: '#b45309', fontWeight: 'bold' }}>⚠ {aut.texto}</div>
+          : <div style={textoMenor}>🔒 {aut.texto}</div>;
+      })()}
       {fazRecepcao && pagamentos[ag.id]?.status === 'Pago' && <div style={{ fontSize: '12px', color: '#065f46', fontWeight: 'bold' }}>{textoRecebido(pagamentos[ag.id])}</div>}
     </td>
   );
@@ -476,6 +493,13 @@ export function AgendaPage({ pacientes }) {
         <button onClick={() => alternarPainel(ag, 'ajustar')} disabled={ocupado} aria-expanded={painel?.id === ag.id && painel.tipo === 'ajustar'}
           aria-label={`Ajustar procedimento: ${nomePaciente(ag.pacienteId)}`} style={{ ...botaoAcao, cursor: 'pointer' }}>
           Ajustar procedimento
+        </button>
+      )}
+      {fazRecepcao && precisaAutorizacao(ag) && ['Agendado', 'Confirmado', 'Aguardando', 'Em atendimento'].includes(ag.status) && (
+        <button onClick={() => alternarPainel(ag, 'autorizacao')} disabled={ocupado} aria-expanded={painel?.id === ag.id && painel.tipo === 'autorizacao'}
+          aria-label={`Autorização: ${nomePaciente(ag.pacienteId)}`}
+          style={{ ...botaoAcao, backgroundColor: '#fffbeb', borderColor: '#fcd34d', color: '#92400e', fontWeight: 'bold', cursor: 'pointer' }}>
+          🔒 Autorização
         </button>
       )}
       {podeReceber(ag) && (
@@ -491,7 +515,7 @@ export function AgendaPage({ pacientes }) {
   const linhaDoPainel = (ag, colunas) => {
     if (painel?.id !== ag.id) return null;
     const nome = nomePaciente(ag.pacienteId);
-    const fundo = { remarcar: '#fefce8', ajustar: '#f8fafc', receber: '#f0fdf4' }[painel.tipo];
+    const fundo = { remarcar: '#fefce8', ajustar: '#f8fafc', receber: '#f0fdf4', autorizacao: '#fffbeb' }[painel.tipo];
     return (
       <tr>
         <td colSpan={colunas} style={{ ...celula, backgroundColor: fundo }}>
@@ -510,6 +534,13 @@ export function AgendaPage({ pacientes }) {
               onSalvo={(atualizado) => { setAgendamentos(prev => prev.map(a => a.id === ag.id ? atualizado : a)); setPainel(null); }}
               onConflito={(err) => { toast.warning(err.message); setPainel(null); carregar(); }}
               onErro={(err) => toast.error('Erro ao ajustar o procedimento: ' + err.message)} />
+          )}
+          {painel.tipo === 'autorizacao' && (
+            <RegistrarAutorizacao ag={ag} nomePaciente={nome}
+              onFechar={() => setPainel(null)}
+              onSalvo={(atualizado) => { setAgendamentos(prev => prev.map(a => a.id === ag.id ? atualizado : a)); setPainel(null); toast.success('Autorização registrada.'); }}
+              onConflito={(err) => { toast.warning(err.message); setPainel(null); carregar(); }}
+              onErro={(err) => toast.error('Erro ao salvar a autorização: ' + err.message)} />
           )}
           {painel.tipo === 'receber' && (
             <ReceberPagamento ag={ag} nomePaciente={nome} valor={valorTabela(ag)}

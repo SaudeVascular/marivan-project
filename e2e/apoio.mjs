@@ -24,6 +24,7 @@ export async function entrar(page, conta = 'medico') {
 // Cada teste começa sem o que uma tentativa anterior (retry) deixou.
 export function limparAtendimentos(paciente) {
   sql(`SET session_replication_role = replica;
+    DELETE FROM public.guias WHERE paciente_id = '${paciente}';
     DELETE FROM public.cobrancas WHERE paciente_id = '${paciente}';
     DELETE FROM public.agendamentos WHERE paciente_id = '${paciente}';`);
 }

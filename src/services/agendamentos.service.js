@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 import { criarComOperacao } from '../utils/operacaoCriacao';
 
-const CAMPOS = 'id, paciente_id, medico_id, data, hora, duracao_min, status, observacoes, created_by, created_at, versao, procedimento_id, convenio_id, remarcado_para';
+const CAMPOS = 'id, paciente_id, medico_id, data, hora, duracao_min, status, observacoes, created_by, created_at, versao, procedimento_id, convenio_id, remarcado_para, senha_autorizacao, autorizacao_validade, numero_guia_operadora';
 
 // DB (snake_case) → React (camelCase)
 const fromDb = (a) => ({
@@ -19,6 +19,10 @@ const fromDb = (a) => ({
   procedimentoId: a.procedimento_id || null,
   convenioId: a.convenio_id || null,
   remarcadoPara: a.remarcado_para || null,
+  // Autorização prévia do convênio (migração 65).
+  senhaAutorizacao: a.senha_autorizacao || '',
+  autorizacaoValidade: a.autorizacao_validade || '',
+  numeroGuiaOperadora: a.numero_guia_operadora || '',
 });
 
 // Alteração só se a versão for a da tela (migração 47). Nenhuma linha =
@@ -129,6 +133,17 @@ export const agendamentosService = {
   // Recepção confirma/ajusta na chegada (migração 49).
   async ajustarProcedimento(id, { procedimentoId, convenioId }, versaoEsperada) {
     return alterar(id, versaoEsperada, { procedimento_id: procedimentoId || null, convenio_id: convenioId || null });
+  },
+
+  // Senha de autorização prévia obtida na operadora (migração 65); vai
+  // para a guia quando o atendimento é concluído.
+  async registrarAutorizacao(id, { senhaAutorizacao, autorizacaoValidade, numeroGuiaOperadora }, versaoEsperada) {
+    const limpo = (v) => String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, '') || null;
+    return alterar(id, versaoEsperada, {
+      senha_autorizacao: limpo(senhaAutorizacao),
+      autorizacao_validade: autorizacaoValidade || null,
+      numero_guia_operadora: limpo(numeroGuiaOperadora),
+    });
   },
 
   async atualizarStatus(id, status, versaoEsperada) {

@@ -41,6 +41,7 @@ import {
 } from './pages/financeiro/FinanceiroPages';
 import { ConveniosTabelasPage } from './pages/financeiro/ConveniosPage';
 import { ProducaoPage } from './pages/financeiro/ProducaoPage';
+import { GuiasPage } from './pages/financeiro/GuiasPage';
 import {
   PainelAdministrativoPage,
   UsuariosPage,
@@ -237,6 +238,16 @@ function AppContent() {
           <ProtectedLayout>
             <SomenteFinanceiro>
               <ConveniosTabelasPage />
+            </SomenteFinanceiro>
+          </ProtectedLayout>
+        }
+      />
+      <Route
+        path="/financeiro/guias"
+        element={
+          <ProtectedLayout>
+            <SomenteFinanceiro>
+              <GuiasPage />
             </SomenteFinanceiro>
           </ProtectedLayout>
         }

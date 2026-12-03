@@ -569,7 +569,7 @@ function CatalogoProcedimentos({ procedimentos, setProcedimentos }) {
   const [importando, setImportando] = React.useState(false);
   const [cadastrando, setCadastrando] = React.useState(false);
   const [filtroTipo, setFiltroTipo] = React.useState('');
-  const vazio = { codigo: '', nome: '', tipo: 'Consulta', valorParticular: '' };
+  const vazio = { codigo: '', nome: '', tipo: 'Consulta', valorParticular: '', exigeAutorizacao: false };
   const [novo, setNovo] = React.useState(vazio);
   const [editando, setEditando] = React.useState(null);
   const [busca, setBusca] = React.useState('');
@@ -656,6 +656,10 @@ function CatalogoProcedimentos({ procedimentos, setProcedimentos }) {
         {TIPOS_PROCEDIMENTO.map(t => <option key={t}>{t}</option>)}
       </select>
       <input aria-label="Valor particular" placeholder="Particular R$" type="number" min="0" step="0.01" value={p.valorParticular ?? ''} onChange={e => set({ ...p, valorParticular: e.target.value })} style={{ ...campo, width: '130px' }} />
+      <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '15px', whiteSpace: 'nowrap' }}>
+        <input type="checkbox" checked={!!p.exigeAutorizacao} onChange={e => set({ ...p, exigeAutorizacao: e.target.checked })} />
+        Exige autorização do convênio
+      </label>
     </>
   );
 
@@ -726,6 +730,7 @@ function CatalogoProcedimentos({ procedimentos, setProcedimentos }) {
                 <strong>{rotuloProcedimento(p)}</strong>
                 <div style={{ fontSize: '16px', color: '#666' }}>
                   {p.tipo} · particular {p.valorParticular == null ? 'sem valor' : formatarMoeda(p.valorParticular)}
+                  {p.exigeAutorizacao && <span style={{ marginLeft: '8px', color: '#92400e', fontWeight: 'bold' }}>🔒 exige autorização</span>}
                 </div>
               </div>
               <div style={{ display: 'flex', gap: '6px' }}>

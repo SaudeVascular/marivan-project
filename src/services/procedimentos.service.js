@@ -10,6 +10,8 @@ const fromDb = (p) => ({
   // Vazio = sem preço particular (procedimento que só existe na tabela de
   // algum convênio — migração 50), diferente de R$ 0,00.
   valorParticular: p.valor_particular == null ? null : Number(p.valor_particular),
+  // Convênio só paga com senha de autorização prévia (migração 65).
+  exigeAutorizacao: !!p.exige_autorizacao,
   ativo: p.ativo,
 });
 
@@ -26,11 +28,12 @@ async function todasAsPaginas(consultar) {
   }
 }
 
-const paraDb = ({ nome, codigo, tipo, valorParticular }) => ({
+const paraDb = ({ nome, codigo, tipo, valorParticular, exigeAutorizacao }) => ({
   nome,
   codigo: codigo || null,
   tipo: tipo || 'Procedimento',
   valor_particular: valorParticular === '' || valorParticular == null ? null : Number(valorParticular),
+  exige_autorizacao: !!exigeAutorizacao,
 });
 
 export const procedimentosService = {
@@ -41,7 +44,7 @@ export const procedimentosService = {
     const linhas = await todasAsPaginas(() => supabase.rpc('catalogo_procedimentos', { p_convenio_id: convenioId || null }).order('nome').order('id'));
     return linhas.map(p => ({
       id: p.id, nome: p.nome, codigo: p.codigo || '', tipo: p.tipo || 'Procedimento',
-      valor: p.valor == null ? null : Number(p.valor),
+      valor: p.valor == null ? null : Number(p.valor), exigeAutorizacao: !!p.exige_autorizacao,
     }));
   },
 

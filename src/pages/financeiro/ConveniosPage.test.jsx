@@ -110,7 +110,7 @@ test('catálogo de procedimentos: código, tipo e valor particular, sem repasse'
   fireEvent.change(screen.getByLabelText('Tipo'), { target: { value: 'Exame' } });
   fireEvent.change(screen.getByLabelText('Valor particular'), { target: { value: '25' } });
   fireEvent.click(screen.getByRole('button', { name: /Cadastrar/ }));
-  await waitFor(() => expect(procedimentosService.criar).toHaveBeenCalledWith({ codigo: '40304361', nome: 'Hemograma', tipo: 'Exame', valorParticular: '25' }));
+  await waitFor(() => expect(procedimentosService.criar).toHaveBeenCalledWith({ codigo: '40304361', nome: 'Hemograma', tipo: 'Exame', valorParticular: '25', exigeAutorizacao: false }));
   expect(await screen.findByText('40304361 — Hemograma')).toBeInTheDocument();
 });
 

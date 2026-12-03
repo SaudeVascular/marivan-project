@@ -107,6 +107,14 @@ BEGIN
      OR has_function_privilege('anon', 'public.receber_atendimento(uuid,numeric,jsonb)', 'EXECUTE') THEN
     RAISE EXCEPTION 'P0 inseguro: pagamento em mais de uma forma ausente ou aberto (aplique a migração 63)';
   END IF;
+  IF to_regclass('public.guias') IS NULL
+     OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.guias'::regclass)
+     OR has_table_privilege('anon', 'public.guias', 'SELECT')
+     OR has_table_privilege('authenticated', 'public.guias', 'INSERT')
+     OR has_table_privilege('authenticated', 'public.guias', 'DELETE')
+     OR has_function_privilege('anon', 'public.guias_do_periodo(date,date,uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'P0 inseguro: guias de convênio ausentes ou abertas (aplique a migração 65)';
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_validar_agendamento' AND tgrelid = 'public.agendamentos'::regclass)
      OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_validar_cobranca' AND tgrelid = 'public.cobrancas'::regclass)
      OR NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'pacientes_operacao_id_key') THEN

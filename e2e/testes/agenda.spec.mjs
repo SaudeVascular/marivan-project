@@ -439,3 +439,51 @@ test('carteirinha do convênio: a Agenda avisa quando falta, e o cadastro do pac
   await expect(page.getByRole('table', { name: 'Agendamentos do dia' }).getByRole('row', { name: /E2E Paciente A/i })).toContainText('💳 ABC123456 · válida até 06/2030');
   sql(`UPDATE public.pacientes SET carteirinha_numero = NULL, carteirinha_validade = NULL WHERE id = '${a}'`);
 });
+
+test('autorização prévia: a Recepção registra a senha, o exame concluído vira guia SP/SADT e o Financeiro vê o que falta', async ({ page }) => {
+  const a = idPaciente('E2E Paciente A');
+  limparAtendimentos(a);
+  const conv = sql("SELECT id FROM public.convenios WHERE nome = 'E2E Convênio'");
+  sql(`DELETE FROM public.guias WHERE paciente_id = '${a}';
+       INSERT INTO public.procedimentos (nome, tipo, exige_autorizacao) SELECT 'E2E Eco Autorizado', 'Exame', true
+        WHERE NOT EXISTS (SELECT 1 FROM public.procedimentos WHERE nome = 'E2E Eco Autorizado');
+       INSERT INTO public.convenio_valores (convenio_id, procedimento_id, valor)
+       SELECT '${conv}', id, 400 FROM public.procedimentos WHERE nome = 'E2E Eco Autorizado'
+        AND NOT EXISTS (SELECT 1 FROM public.convenio_valores v WHERE v.convenio_id = '${conv}' AND v.procedimento_id = procedimentos.id);
+       UPDATE public.pacientes SET convenio_id = '${conv}', carteirinha_numero = 'E2ECART', carteirinha_validade = DATE '2031-01-31' WHERE id = '${a}';
+       INSERT INTO public.agendamentos (paciente_id, medico_id, data, hora, procedimento_id, convenio_id)
+       SELECT '${a}', u.id, (now() AT TIME ZONE 'America/Sao_Paulo')::date, '07:10', p.id, '${conv}'
+         FROM auth.users u, public.procedimentos p WHERE u.email = 'e2e-medico@example.invalid' AND p.nome = 'E2E Eco Autorizado'`);
+
+  await entrar(page, 'recepcao');
+  // A linha do paciente (não a do painel aberto embaixo dela).
+  const linha = page.getByRole('table', { name: 'Agendamentos do dia' }).getByRole('row', { name: /^07:10 E2E Paciente A/i });
+  await expect(linha).toContainText('⚠ Falta a senha de autorização');
+  await linha.getByRole('button', { name: /^Autorização:/ }).click();
+  const painel = page.getByRole('region', { name: /Autorização de/ });
+  await painel.getByRole('button', { name: 'Salvar autorização' }).click();
+  await expect(painel.getByRole('alert')).toContainText('Falta a senha e a validade da senha');
+  await painel.getByLabel('Senha de autorização *').fill('aut-778899');
+  await painel.getByLabel('Válida até *').fill('2031-01-31');
+  await painel.getByLabel('Nº da guia na operadora').fill('OP123');
+  await painel.getByRole('button', { name: 'Salvar autorização' }).click();
+  await expect(linha).toContainText('🔒 Senha AUT778899 · válida até 31/01/2031');
+
+  // Exame concluído (como se a médica tivesse assinado): nasce a guia.
+  sql(`UPDATE public.agendamentos SET status = 'Aguardando' WHERE paciente_id = '${a}';
+       UPDATE public.agendamentos SET status = 'Em atendimento' WHERE paciente_id = '${a}';
+       UPDATE public.agendamentos SET status = 'Realizado' WHERE paciente_id = '${a}'`);
+  expect(sql(`SELECT tipo || ' ' || senha_autorizacao || ' ' || numero_guia_operadora || ' ' || valor FROM public.guias WHERE paciente_id = '${a}'`))
+    .toBe('SP/SADT AUT778899 OP123 400.00');
+  await page.getByRole('button', { name: 'Sair' }).click();
+
+  await entrar(page, 'financeiro');
+  await page.goto('/financeiro');
+  await page.getByRole('link', { name: /Guias de convênio/ }).click();
+  const guia = page.getByRole('table', { name: 'Guias de convênio' }).getByRole('row', { name: /E2E Paciente A/i });
+  await expect(guia).toContainText('SP/SADT');
+  await expect(guia).toContainText('🔒 AUT778899');
+  await expect(guia).toContainText('Código do procedimento (TUSS)');
+  await expect(guia).not.toContainText('Nº da carteirinha do paciente');
+  sql(`UPDATE public.pacientes SET carteirinha_numero = NULL, carteirinha_validade = NULL WHERE id = '${a}'`);
+});

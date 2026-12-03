@@ -158,3 +158,55 @@ export const textoRecebido = (pag) => {
   const forma = pag.pagamentoDetalhe || pag.formaPagamento;
   return `✓ Recebido ${formatarMoeda(pag.valor - pag.desconto)}${pag.desconto > 0 ? ` (desconto ${textoDesconto(pag.desconto, pag.valor)})` : ''}${forma ? ` · ${forma}` : ''}`;
 };
+
+// Senha de autorização prévia do convênio (migração 65): a Recepção pede à
+// operadora antes do exame/procedimento e registra aqui; ao concluir o
+// atendimento, ela vai para a guia.
+export function RegistrarAutorizacao({ ag, nomePaciente, onSalvo, onConflito, onErro, onFechar }) {
+  const [dados, setDados] = React.useState({
+    senhaAutorizacao: ag.senhaAutorizacao || '', autorizacaoValidade: ag.autorizacaoValidade || '', numeroGuiaOperadora: ag.numeroGuiaOperadora || '',
+  });
+  const [aviso, setAviso] = React.useState('');
+  const [salvando, setSalvando] = React.useState(false);
+  const limpar = (v) => v.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 20);
+
+  const salvar = async () => {
+    const falta = [!dados.senhaAutorizacao && 'a senha', !dados.autorizacaoValidade && 'a validade da senha'].filter(Boolean);
+    if (falta.length) { setAviso(`Falta ${falta.join(' e ')}.`); return; }
+    if (dados.autorizacaoValidade < ag.data) { setAviso('A senha vence antes da data do atendimento: peça uma nova à operadora.'); return; }
+    setAviso('');
+    setSalvando(true);
+    try {
+      onSalvo(await comTimeout(agendamentosService.registrarAutorizacao(ag.id, dados, ag.versao)));
+    } catch (err) {
+      if (err.code === 'P4090') onConflito(err); else onErro(err);
+      setSalvando(false);
+    }
+  };
+
+  const rotulo = { fontSize: '14px', fontWeight: 'bold', display: 'block', marginBottom: '3px' };
+  return (
+    <div role="region" aria-label={`Autorização de ${nomePaciente}`}>
+      <strong style={{ display: 'block', marginBottom: '8px' }}>🔒 Autorização do convênio — {nomePaciente}</strong>
+      <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        <div>
+          <label htmlFor={`senha-${ag.id}`} style={rotulo}>Senha de autorização *</label>
+          <input id={`senha-${ag.id}`} value={dados.senhaAutorizacao} onChange={e => setDados(d => ({ ...d, senhaAutorizacao: limpar(e.target.value) }))} style={{ padding: '6px', width: '170px' }} />
+        </div>
+        <div>
+          <label htmlFor={`validade-senha-${ag.id}`} style={rotulo}>Válida até *</label>
+          <input id={`validade-senha-${ag.id}`} type="date" value={dados.autorizacaoValidade} onChange={e => setDados(d => ({ ...d, autorizacaoValidade: e.target.value }))} style={{ padding: '6px' }} />
+        </div>
+        <div>
+          <label htmlFor={`guia-op-${ag.id}`} style={rotulo}>Nº da guia na operadora</label>
+          <input id={`guia-op-${ag.id}`} value={dados.numeroGuiaOperadora} placeholder="Se a operadora informar" onChange={e => setDados(d => ({ ...d, numeroGuiaOperadora: limpar(e.target.value) }))} style={{ padding: '6px', width: '190px' }} />
+        </div>
+        <button type="button" onClick={salvar} disabled={salvando} style={{ ...botao, backgroundColor: '#92400e', color: 'white', border: 'none', fontWeight: 'bold' }}>
+          {salvando ? 'Salvando...' : 'Salvar autorização'}
+        </button>
+        <button type="button" onClick={onFechar} disabled={salvando} style={{ ...botao, backgroundColor: '#f3f4f6', border: '1px solid #d1d5db' }}>Fechar</button>
+      </div>
+      {aviso && <p role="alert" style={{ color: '#b91c1c', fontWeight: 'bold', margin: '8px 0 0' }}>⚠ {aviso}</p>}
+    </div>
+  );
+}

@@ -83,6 +83,8 @@ Ferramentas do desenvolvedor → Rede → "Off-line".
 | 5.27 | Recepção: particular que chegou → Receber → "+ Outra forma de pagamento", ex.: Dinheiro R$ 120 + PIX R$ 100 numa consulta de R$ 300 | Mostra "Faltam R$ 80,00" e não confirma; acertando a soma, "✓ Soma confere" e "Recebido … · Dinheiro R$ … + PIX R$ …"; no Financeiro, o detalhe da cobrança mostra as duas formas |
 | 5.28 | Paciente de convênio sem carteirinha agendado hoje; como Recepção, ver a Agenda e clicar em Chegou | Linha com "⚠ Sem nº da carteirinha" e aviso ao marcar a chegada; pelo nome, o cadastro tem "Nº da carteirinha" e "Validade"; depois de salvar, a Agenda mostra "💳 número · válida até mm/aaaa" |
 | 5.29 | Como Financeiro, em Convênios e tabelas, preencher "Versão TISS aceita" e "Dia do fechamento do lote"; como Administrador, preencher o CNES da clínica | Versão só no formato 0.00.00 (ex.: 4.01.00), dia de 1 a 31, CNES com 7 dígitos |
+| 5.30 | Financeiro: em Convênios e tabelas, editar um exame e marcar "Exige autorização do convênio"; agendar esse exame para paciente de convênio | Na Agenda (Recepção): "⚠ Falta a senha de autorização" e o botão "🔒 Autorização"; ao salvar senha e validade, aparece "🔒 Senha … · válida até …" |
+| 5.31 | Concluir o atendimento (médico assina) e, como Financeiro, abrir Financeiro → "📋 Guias de convênio" | A guia aparece (Consulta para consulta, SP/SADT para exame), com a senha; a coluna Situação lista o que falta, com link para corrigir; completando os cadastros, vira "✓ Pronta" |
 
 ## 6. Backup e restauração (com quem administra a Supabase)
 

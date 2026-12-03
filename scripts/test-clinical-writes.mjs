@@ -91,6 +91,8 @@ await executar(await readFile(new URL('../supabase/tests/atendimento_do_profissi
 console.log('OK: só o profissional do agendamento inicia e conclui; assinar conclui o atendimento de qualquer data.');
 await executar(await readFile(new URL('../supabase/tests/pagamento_dividido.sql', import.meta.url), 'utf8'));
 console.log('OK: pagamento em mais de uma forma, somando o valor a pagar.');
+await executar(await readFile(new URL('../supabase/tests/guias.sql', import.meta.url), 'utf8'));
+console.log('OK: guias de convênio nascem com a cobrança e listam o que falta.');
 try {
   await executar(`BEGIN;
     INSERT INTO auth.users(id, email) VALUES (${quote(autor)}, ${quote(`estabilidade-${autor}@example.invalid`)});
