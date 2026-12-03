@@ -54,10 +54,11 @@ const VISOES_PROFISSIONAL = [
   ['por-tipo', 'Por tipo de atendimento'],
 ];
 
-// Colunas de valor de cada visão (chave em somarValores / na linha).
+// Colunas de valor de cada visão (chave em somarValores / na linha), com
+// títulos curtos para a tabela caber na tela; a legenda abaixo explica.
 const VALORES = {
-  valor: 'Valor do procedimento', desconto: 'Desconto', valorPago: 'Valor pago', glosa: 'Glosa',
-  recebido: 'Valor recebido', recebidoClinica: 'Recebido pela clínica', recebidoProfissional: 'Recebido pelo profissional',
+  valor: 'Valor', desconto: 'Desconto', valorPago: 'Pago', glosa: 'Glosa',
+  recebido: 'Recebido', recebidoClinica: 'Clínica', recebidoProfissional: 'Repasse',
 };
 const VALORES_DA_VISAO = {
   completo: ['valor', 'desconto', 'valorPago', 'glosa', 'recebido', 'recebidoClinica', 'recebidoProfissional'],
@@ -77,7 +78,7 @@ const formatarValor = (chave, objeto) => {
   return formatarMoeda(objeto[chave]);
 };
 
-const th = { padding: '6px 8px', textAlign: 'left', borderBottom: '2px solid #d1d5db', whiteSpace: 'nowrap' };
+const th = { padding: '6px 8px', textAlign: 'left', borderBottom: '2px solid #d1d5db', whiteSpace: 'nowrap', fontSize: '13px' };
 const thN = { ...th, textAlign: 'right' };
 const td = { padding: '5px 8px', borderBottom: '1px solid #f3f4f6' };
 const tdN = { ...td, textAlign: 'right', whiteSpace: 'nowrap' };
@@ -293,15 +294,15 @@ export function ProducaoPage() {
             );
           })() : (() => {
             const chaves = VALORES_DA_VISAO[visao];
-            const texto = ['Paciente', 'Data do atendimento',
-              ...(visao === 'completo' ? ['Procedimento', 'Convênio'] : []),
+            const texto = ['Paciente', 'Data', 'Procedimento',
+              ...(visao === 'completo' ? ['Convênio'] : []),
               ...(variosProfissionais && visao !== 'clinica' ? ['Profissional'] : [])];
             return (
               <Tabela titulo={`${nomeVisao} — ${filtradas.length} atendimento${filtradas.length === 1 ? '' : 's'}`}
                 colunas={[...texto, ...chaves.map(k => VALORES[k]), 'Situação']}
                 textoAte={texto.length}
-                linhas={filtradas.map(l => [l.paciente, dataBr(l.data),
-                  ...(visao === 'completo' ? [l.procedimento || 'A definir', l.convenio || 'Particular'] : []),
+                linhas={filtradas.map(l => [l.paciente, dataBr(l.data), l.procedimento || 'A definir',
+                  ...(visao === 'completo' ? [l.convenio || 'Particular'] : []),
                   ...(variosProfissionais && visao !== 'clinica' ? [l.profissional || '—'] : []),
                   ...chaves.map(k => formatarValor(k, l)), l.status])}
                 rodape={[`Total — ${total.quantidade} atendimento${total.quantidade === 1 ? '' : 's'}`, ...texto.slice(1).map(() => ''),
@@ -309,8 +310,9 @@ export function ProducaoPage() {
             );
           })()}
           <p style={{ fontSize: '14px', color: '#6b7280' }}>
-            Atendimentos do período, menos os cancelados. Valor pago = procedimento − desconto; recebido = pago − glosa, só depois de pago;
-            o recebido é dividido pelo percentual do profissional gravado em cada cobrança.
+            Atendimentos do período, menos os cancelados. Valor = valor do procedimento na tabela; Pago = valor − desconto;
+            Recebido = pago − glosa, só depois de pago; o recebido é dividido entre a Clínica e o Repasse do profissional,
+            pelo percentual gravado em cada cobrança.
             Emitido em {new Date().toLocaleString('pt-BR')} por {perfil?.nome || user?.email}.
           </p>
         </>
@@ -325,7 +327,7 @@ function Tabela({ titulo, colunas, linhas, rodape, textoAte = 1 }) {
     <div style={cartao} className="bloco-relatorio">
       <h3 style={{ marginTop: 0 }}>{titulo}</h3>
       <div style={{ overflowX: 'auto' }}>
-        <table aria-label={titulo} style={{ width: '100%', borderCollapse: 'collapse', fontSize: '15px' }}>
+        <table aria-label={titulo} style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13.5px' }}>
           <thead><tr>{colunas.map((c, i) => <th key={c} style={i < textoAte ? th : thN}>{c}</th>)}</tr></thead>
           <tbody>
             {linhas.map((l, k) => <tr key={k}>{l.map((v, i) => <td key={i} style={i < textoAte ? td : tdN}>{v}</td>)}</tr>)}

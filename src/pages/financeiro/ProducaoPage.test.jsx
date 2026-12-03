@@ -47,8 +47,8 @@ test('Administrador: relatório completo com as colunas pedidas e a soma no fim'
   tela();
   const tabela = await screen.findByRole('table', { name: 'Completo — 4 atendimentos' });
   expect(producaoService.relatorio).toHaveBeenCalledWith({ de: '2026-10-01', ate: '2026-10-31', profissionalId: '' });
-  expect(titulos(tabela)).toEqual(['Paciente', 'Data do atendimento', 'Procedimento', 'Convênio', 'Profissional',
-    'Valor do procedimento', 'Desconto', 'Valor pago', 'Glosa', 'Valor recebido', 'Recebido pela clínica', 'Recebido pelo profissional', 'Situação']);
+  expect(titulos(tabela)).toEqual(['Paciente', 'Data', 'Procedimento', 'Convênio', 'Profissional',
+    'Valor', 'Desconto', 'Pago', 'Glosa', 'Recebido', 'Clínica', 'Repasse', 'Situação']);
   expect(within(tabela).getAllByRole('row')[1]).toHaveTextContent(/R\$\s*300,00R\$\s*30,00 \(10%\)R\$\s*270,00—R\$\s*270,00R\$\s*108,00R\$\s*162,00Pago/);
   const total = within(tabela).getByRole('row', { name: /Total — 4 atendimentos/ });
   expect(total).toHaveTextContent(/R\$\s*780,00.*R\$\s*30,00.*R\$\s*750,00R\$\s*50,00R\$\s*450,00R\$\s*200,00R\$\s*250,00/);
@@ -64,12 +64,13 @@ test('visões: só clínica, só profissional, por profissional, por especialida
 
   fireEvent.change(visao, { target: { value: 'clinica' } });
   let t = screen.getByRole('table', { name: /Só dados da clínica/ });
-  expect(titulos(t)).toContain('Recebido pela clínica');
-  expect(titulos(t)).not.toContain('Recebido pelo profissional');
+  expect(titulos(t)).toContain('Clínica');
+  expect(titulos(t)).not.toContain('Repasse');
 
   fireEvent.change(visao, { target: { value: 'profissional' } });
   t = screen.getByRole('table', { name: /Só dados do profissional/ });
-  expect(titulos(t)).not.toContain('Recebido pela clínica');
+  expect(titulos(t)).not.toContain('Clínica');
+  expect(titulos(t)).toContain('Procedimento');
   expect(screen.queryByRole('group', { name: 'Recebido pela clínica' })).not.toBeInTheDocument();
 
   fireEvent.change(visao, { target: { value: 'por-profissional' } });
