@@ -60,6 +60,14 @@ function PaginaInicial() {
   return <Navigate to={FUNCOES_QUE_COMECAM_NA_AGENDA.includes(funcao) ? '/agenda' : '/pacientes'} replace />;
 }
 
+// Financeiro do médico é o relatório de produção: a lista de cobranças
+// (só leitura) não lhe acrescentava nada. Financeiro e Administrador
+// continuam na tela de gestão das cobranças.
+function PaginaFinanceiro({ pacientes }) {
+  const { funcao } = useAuth();
+  return funcao === 'Médico' ? <Navigate to="/financeiro/producao" replace /> : <FinanceiroPage pacientes={pacientes} />;
+}
+
 function AppContent() {
   const [pacientes, setPacientes] = React.useState([]);
 
@@ -218,7 +226,7 @@ function AppContent() {
         element={
           <ProtectedLayout>
             <SomenteFinanceiroOuMedico>
-              <FinanceiroPage pacientes={pacientes} />
+              <PaginaFinanceiro pacientes={pacientes} />
             </SomenteFinanceiroOuMedico>
           </ProtectedLayout>
         }

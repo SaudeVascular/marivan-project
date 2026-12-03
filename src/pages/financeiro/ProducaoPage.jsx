@@ -171,7 +171,7 @@ export function ProducaoPage() {
     <div className="relatorio-producao">
       <div className="no-print">
         <Header />
-        <Link to={gestor || funcao === 'Médico' ? '/financeiro' : '/pacientes'}>← Voltar</Link>
+        <Link to={gestor ? '/financeiro' : (funcao === 'Médico' ? '/agenda' : '/pacientes')}>← Voltar</Link>
         <h2 style={{ marginTop: '20px' }}>Relatório de produção</h2>
         {!gestor && <p style={{ color: '#666', marginTop: '-8px' }}>A sua produção: atendimentos, valores e o seu repasse.</p>}
 
