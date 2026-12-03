@@ -126,7 +126,7 @@ e faça os testes de interface com dados fictícios.
 
 | Ambiente | Ref | Migrações | Verificação P0 |
 |---|---|---|---|
-| Homologação | `snhmydckyypgucwbsaus` | 01–62 | — (29/11, conferido pelo `migration list`) |
+| Homologação | `snhmydckyypgucwbsaus` | 01–63 | — (03/12; 63 aplicada pelo usuário) |
 | Produção | `vhaadfzdvhdztfrilohf` | 01–42 | OK (24/10); **43–63 pendentes** — aplicar logo depois de publicar o site (ver abaixo) |
 
 A seção seguinte é histórica: a adoção na produção **já foi feita**, em
