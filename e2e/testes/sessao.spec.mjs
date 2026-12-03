@@ -14,12 +14,15 @@ test('sair sem rede: login na hora, token apagado e aviso de revogação pendent
   await expect(page.getByRole('status')).toHaveCount(0, { timeout: 10000 });
 });
 
-test('15 minutos sem atividade: sai sozinho e avisa', async ({ page }) => {
+test('30 minutos sem atividade: sai sozinho e avisa', async ({ page }) => {
   await page.clock.install();
   await entrar(page);
-  await page.clock.fastForward('16:00');
+  // Aos 20 minutos ainda está conectado.
+  await page.clock.fastForward('20:00');
+  await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible();
+  await page.clock.fastForward('11:00');
   await page.clock.resume();
-  await expect(page.getByText('Sua sessão foi encerrada após 15 minutos de inatividade.')).toBeVisible();
+  await expect(page.getByText('Sua sessão foi encerrada após 30 minutos de inatividade.')).toBeVisible();
   await expect.poll(() => tokenNoNavegador(page)).toBe(0);
 });
 

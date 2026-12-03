@@ -291,7 +291,7 @@ Falhas impedem que a alteração seja considerada pronta para homologação.
 
 - tokens do frontend usam `sessionStorage`, portanto não sobrevivem ao fechamento
   da aba;
-- sessões abertas encerram após 15 minutos sem atividade e limpam rascunhos
+- sessões abertas encerram após 30 minutos sem atividade e limpam rascunhos
   clínicos locais;
 - sair (pelo botão ou por inatividade) fecha a tela na hora e apaga o token
   deste navegador mesmo sem rede (`services/sessao.service.js`). A revogação

@@ -14,7 +14,7 @@ const Login = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(() =>
     consumirMotivoLogout() === MOTIVO_INATIVIDADE
-      ? 'Sua sessão foi encerrada após 15 minutos de inatividade.'
+      ? 'Sua sessão foi encerrada após 30 minutos de inatividade.'
       : ''
   );
   const [modo, setModo] = useState('login'); // 'login' | 'recuperar'

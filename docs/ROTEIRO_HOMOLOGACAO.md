@@ -16,7 +16,7 @@ Ferramentas do desenvolvedor → Rede → "Off-line".
 | 1.2 | Entrar, tirar a rede, clicar em **Sair** | Tela de login na hora, com o aviso amarelo "Você saiu deste computador…" |
 | 1.3 | Continuando 1.2: voltar a rede, sem recarregar a aba | O aviso amarelo some em alguns segundos |
 | 1.4 | Continuando: tentar voltar para `/pacientes` pelo endereço | Volta para o login |
-| 1.5 | Entrar e não mexer por 15 minutos | Sai sozinho; o login avisa "encerrada após 15 minutos de inatividade" |
+| 1.5 | Entrar e não mexer por 30 minutos | Sai sozinho; o login avisa "encerrada após 30 minutos de inatividade" |
 | 1.6 | Repetir 1.5 com a rede tirada aos 10 minutos | Sai sozinho mesmo assim |
 | 1.7 | Entrar como Médico, sair, entrar como Recepção no mesmo computador | Nenhum dado do Médico aparece (pacientes, histórico, rascunho) |
 | 1.8 | Desativar uma conta (Administrador) com ela logada em outro computador | Ela não lê nem grava mais nada (o banco recusa); ao recarregar a página, vai para o login |
