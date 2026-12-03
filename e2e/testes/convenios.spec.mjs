@@ -21,10 +21,16 @@ test('Financeiro cadastra a operadora e importa a tabela do convênio de uma pla
   await page.getByLabel('CNPJ').fill('11222333000181');
   await expect(page.getByLabel('CNPJ')).toHaveValue('11.222.333/0001-81');
   await page.getByLabel('Registro ANS').fill('123456');
+  // Faturamento TISS (migração 64): versão no formato 0.00.00 e dia do fechamento.
+  await page.getByLabel('Versão TISS aceita').fill('4.1');
+  await page.getByRole('button', { name: /Salvar dados/ }).click();
+  await expect(page.getByRole('alert')).toContainText('Versão TISS no formato 0.00.00');
+  await page.getByLabel('Versão TISS aceita').fill('4.01.00');
+  await page.getByLabel('Dia do fechamento do lote').fill('25');
   await page.getByRole('button', { name: /Salvar dados/ }).click();
   await expect(page.getByText('Dados do convênio salvos.')).toBeVisible();
-  expect(sql("SELECT razao_social || ' ' || cnpj || ' ' || registro_ans FROM public.convenios WHERE nome = 'E2E Operadora'"))
-    .toBe('E2E Operadora de Saúde S.A. 11222333000181 123456');
+  expect(sql("SELECT razao_social || ' ' || cnpj || ' ' || registro_ans || ' ' || versao_tiss || ' ' || dia_fechamento FROM public.convenios WHERE nome = 'E2E Operadora'"))
+    .toBe('E2E Operadora de Saúde S.A. 11222333000181 123456 4.01.00 25');
 
   await page.getByRole('button', { name: /Importar planilha/ }).click();
   await page.getByLabel('Arquivo da tabela').setInputFiles({

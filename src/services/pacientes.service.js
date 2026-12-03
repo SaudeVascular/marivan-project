@@ -22,6 +22,8 @@ const fromDb = (p) => ({
   convenio: p.convenio_nome || '',
   convenioRegistroAns: p.convenio_registro_ans || '',
   cns: p.cns || '',
+  carteirinhaNumero: p.carteirinha_numero || '',
+  carteirinhaValidade: p.carteirinha_validade || '',
   cep: p.cep || '',
   endereco: capitalizarTexto(p.endereco),
   numero: p.numero || '',
@@ -58,6 +60,9 @@ const cadastroToDb = (p) => ({
   numero: p.numero || null,
   complemento: p.complemento ? capitalizarTexto(p.complemento) : null,
   cns: (p.cns || '').replace(/\D/g, '') || null,
+  // Carteira do convênio (migração 64): só letras e dígitos.
+  carteirinha_numero: String(p.carteirinhaNumero || '').toUpperCase().replace(/[^0-9A-Z]/g, '') || null,
+  carteirinha_validade: p.carteirinhaValidade || null,
 });
 
 const clinicosToDb = (p) => ({

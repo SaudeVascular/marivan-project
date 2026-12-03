@@ -17,6 +17,8 @@ const CAMPOS_OPERADORA = {
   uf: 'uf',
   contato: 'contato',
   tabelaReferencia: 'tabela_referencia',
+  // Faturamento TISS (migração 64).
+  versaoTiss: 'versao_tiss',
   observacoes: 'observacoes',
 };
 
@@ -24,6 +26,7 @@ const fromDb = (c) => {
   const convenio = { id: c.id, nome: c.nome, ativo: c.ativo, particular: !!c.particular };
   for (const [app, db] of Object.entries(CAMPOS_OPERADORA)) convenio[app] = c[db] || '';
   convenio.prazoPagamentoDias = c.prazo_pagamento_dias ?? '';
+  convenio.diaFechamento = c.dia_fechamento ?? '';
   return convenio;
 };
 
@@ -38,6 +41,7 @@ const paraDb = (dados) => {
   }
   if (dados.cnpj !== undefined) linha.cnpj = String(dados.cnpj).toUpperCase().replace(/[^0-9A-Z]/g, '') || null;
   if (dados.cep !== undefined) linha.cep = String(dados.cep).replace(/\D/g, '') || null;
+  if (dados.diaFechamento !== undefined) linha.dia_fechamento = dados.diaFechamento === '' ? null : Number(dados.diaFechamento);
   if (dados.prazoPagamentoDias !== undefined) {
     linha.prazo_pagamento_dias = dados.prazoPagamentoDias === '' ? null : Number(dados.prazoPagamentoDias);
   }

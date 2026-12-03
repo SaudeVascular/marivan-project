@@ -10,7 +10,7 @@ import { cpfValido } from '../../utils/validacaoCadastro';
 // Pacientes.
 export function CadastroRapidoPaciente({ nomeInicial = '', convenios, onCadastrado, onCancelar }) {
   const cache = usePacientesCache();
-  const [dados, setDados] = React.useState({ nome: nomeInicial, telefone: '', cpf: '', nascimento: '', nomeMae: '', convenioId: '' });
+  const [dados, setDados] = React.useState({ nome: nomeInicial, telefone: '', cpf: '', nascimento: '', nomeMae: '', convenioId: '', carteirinhaNumero: '', carteirinhaValidade: '' });
   const [faltando, setFaltando] = React.useState([]);
   const [erro, setErro] = React.useState('');
   const [salvando, setSalvando] = React.useState(false);
@@ -62,6 +62,20 @@ export function CadastroRapidoPaciente({ nomeInicial = '', convenios, onCadastra
             {convenios.filter(c => c.ativo !== false && !c.particular).map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
           </select>
         </div>
+        {dados.convenioId && (
+          <>
+            <div>
+              <label htmlFor="rapido-carteirinha" style={rotulo}>Nº da carteirinha</label>
+              <input id="rapido-carteirinha" value={dados.carteirinhaNumero} placeholder="Como está no cartão"
+                onChange={e => mudar('carteirinhaNumero', e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 20))} style={campo} />
+            </div>
+            <div>
+              <label htmlFor="rapido-validade" style={rotulo}>Validade da carteirinha</label>
+              <input id="rapido-validade" type="date" value={dados.carteirinhaValidade} onChange={e => mudar('carteirinhaValidade', e.target.value)} style={campo} />
+            </div>
+            <div />
+          </>
+        )}
         <div>
           <label htmlFor="rapido-cpf" style={rotulo}>CPF</label>
           <input id="rapido-cpf" inputMode="numeric" value={dados.cpf} onChange={e => mudar('cpf', formatarCPF(e.target.value))} placeholder="000.000.000-00" style={campo} />

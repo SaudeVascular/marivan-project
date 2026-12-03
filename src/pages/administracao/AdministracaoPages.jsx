@@ -812,6 +812,10 @@ export function ConfiguracoesClinicaPage() {
       setErro('Configurações ainda não carregadas — recarregue a página.');
       return;
     }
+    if (form.cnes && String(form.cnes).replace(/\D/g, '').length !== 7) {
+      setErro('O CNES tem 7 dígitos.');
+      return;
+    }
     setSalvando(true);
     try {
       await comTimeout(configuracoesService.atualizar(clinica.id, form));
@@ -893,12 +897,23 @@ export function ConfiguracoesClinicaPage() {
                     style={campoStyle}
                   />
                 </div>
+                <div style={{ marginTop: '12px' }}>
+                  <label style={labelStyle}>CNES <span style={{ fontWeight: 'normal', color: '#9ca3af' }}>(Cadastro Nacional de Estabelecimentos de Saúde — vai nas guias dos convênios)</span></label>
+                  <input
+                    value={form.cnes || ''}
+                    onChange={e => setForm({ ...form, cnes: e.target.value.replace(/\D/g, '').slice(0, 7) })}
+                    inputMode="numeric"
+                    placeholder="7 dígitos"
+                    style={campoStyle}
+                  />
+                </div>
               </>
             ) : (
               <>
                 <CampoVisualizacao label="Nome da clínica (razão social)" valor={clinica.nome} />
                 <CampoVisualizacao label="Nome Fantasia" valor={clinica.nomeFantasia} />
                 <CampoVisualizacao label="CNPJ" valor={clinica.cnpj} />
+                <CampoVisualizacao label="CNES" valor={clinica.cnes} />
               </>
             )}
           </div>

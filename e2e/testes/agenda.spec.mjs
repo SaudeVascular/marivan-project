@@ -412,3 +412,30 @@ test('Recepção recebe em cartão e PIX; as duas partes ficam gravadas', async 
   expect(sql(`SELECT string_agg(cp.forma_pagamento || ' ' || cp.valor, ', ' ORDER BY cp.valor DESC) FROM public.cobranca_pagamentos cp
               JOIN public.cobrancas c ON c.id = cp.cobranca_id WHERE c.paciente_id = '${b}'`)).toBe('Cartão de Crédito 200.00, PIX 100.00');
 });
+
+test('carteirinha do convênio: a Agenda avisa quando falta, e o cadastro do paciente guarda número e validade', async ({ page }) => {
+  const a = idPaciente('E2E Paciente A');
+  limparAtendimentos(a);
+  const conv = sql("SELECT id FROM public.convenios WHERE nome = 'E2E Convênio'");
+  sql(`UPDATE public.pacientes SET convenio_id = '${conv}', carteirinha_numero = NULL, carteirinha_validade = NULL WHERE id = '${a}'`);
+  sql(`INSERT INTO public.agendamentos (paciente_id, medico_id, data, hora, convenio_id)
+       SELECT '${a}', u.id, (now() AT TIME ZONE 'America/Sao_Paulo')::date, '07:20', '${conv}' FROM auth.users u WHERE u.email = 'e2e-medico@example.invalid'`);
+
+  await entrar(page, 'recepcao');
+  const linha = page.getByRole('table', { name: 'Agendamentos do dia' }).getByRole('row', { name: /E2E Paciente A/i });
+  await expect(linha).toContainText('⚠ Sem nº da carteirinha');
+  await linha.getByRole('button', { name: /^Chegou:/ }).click();
+  await expect(page.getByText(/sem nº da carteirinha\. Confira o cartão do convênio/)).toBeVisible();
+
+  // Pelo nome, o cadastro: número e validade da carteirinha.
+  await linha.getByRole('link', { name: /E2E Paciente A/i }).click();
+  await page.getByLabel('Nº da carteirinha do convênio').fill('abc-123 456');
+  await expect(page.getByLabel('Nº da carteirinha do convênio')).toHaveValue('ABC123456');
+  await page.getByLabel('Validade da carteirinha').fill('2030-06-30');
+  await page.getByRole('button', { name: 'Salvar Alterações' }).click();
+  await expect.poll(() => sql(`SELECT carteirinha_numero || ' ' || carteirinha_validade::text FROM public.pacientes WHERE id = '${a}'`)).toBe('ABC123456 2030-06-30');
+
+  await page.goto('/agenda');
+  await expect(page.getByRole('table', { name: 'Agendamentos do dia' }).getByRole('row', { name: /E2E Paciente A/i })).toContainText('💳 ABC123456 · válida até 06/2030');
+  sql(`UPDATE public.pacientes SET carteirinha_numero = NULL, carteirinha_validade = NULL WHERE id = '${a}'`);
+});

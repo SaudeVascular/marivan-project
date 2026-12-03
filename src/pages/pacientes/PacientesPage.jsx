@@ -68,7 +68,9 @@ export function PacientesPage({ setPacientes }) {
     endereco: '',
     numero: '',
     complemento: '',
-    cns: ''
+    cns: '',
+    carteirinhaNumero: '',
+    carteirinhaValidade: ''
   });
 
   // Busca e paginação no servidor (50 por vez, "Carregar mais").
@@ -87,11 +89,17 @@ export function PacientesPage({ setPacientes }) {
       endereco: '',
       numero: '',
       complemento: '',
-      cns: ''
+      cns: '',
+      carteirinhaNumero: '',
+      carteirinhaValidade: ''
     });
     setPacienteEditando(null);
     setConflitoCadastro(null);
   };
+
+  // Convênio de operadora (não o "Particular"): pede a carteirinha.
+  const convenioEscolhido = convenios.find(c => c.id === novoPaciente.convenioId);
+  const temConvenio = !!convenioEscolhido && !convenioEscolhido.particular;
 
   const salvarPaciente = async () => {
     const nascimentoISO = novoPaciente.nascimento
@@ -203,7 +211,9 @@ export function PacientesPage({ setPacientes }) {
       endereco: paciente.endereco || '',
       numero: paciente.numero || '',
       complemento: paciente.complemento || '',
-      cns: paciente.cns || ''
+      cns: paciente.cns || '',
+      carteirinhaNumero: paciente.carteirinhaNumero || '',
+      carteirinhaValidade: paciente.carteirinhaValidade || ''
     });
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -343,7 +353,7 @@ export function PacientesPage({ setPacientes }) {
               onChange={(e) => setNovoPaciente({ ...novoPaciente, complemento: e.target.value })}
             />
           </label>
-          <label className="campo-cadastro-paciente" style={{ gridColumn: 'span 8' }}>
+          <label className="campo-cadastro-paciente" style={{ gridColumn: 'span 4' }}>
             <span>Convênio</span>
             <select
               value={novoPaciente.convenioId}
@@ -355,7 +365,27 @@ export function PacientesPage({ setPacientes }) {
               ))}
             </select>
           </label>
-          <label className="campo-cadastro-paciente" style={{ gridColumn: 'span 4' }}>
+          {/* Carteira do beneficiário: vai na guia e no lote TISS (migração 64). */}
+          <label className="campo-cadastro-paciente" style={{ gridColumn: 'span 3' }}>
+            <span>Nº da carteirinha do convênio</span>
+            <input
+              placeholder={temConvenio ? 'Como está no cartão' : 'Escolha o convênio'}
+              disabled={!temConvenio}
+              value={novoPaciente.carteirinhaNumero}
+              onChange={(e) => setNovoPaciente({ ...novoPaciente, carteirinhaNumero: e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 20) })}
+              maxLength={20}
+            />
+          </label>
+          <label className="campo-cadastro-paciente" style={{ gridColumn: 'span 2' }}>
+            <span>Validade da carteirinha</span>
+            <input
+              type="date"
+              disabled={!temConvenio}
+              value={novoPaciente.carteirinhaValidade}
+              onChange={(e) => setNovoPaciente({ ...novoPaciente, carteirinhaValidade: e.target.value })}
+            />
+          </label>
+          <label className="campo-cadastro-paciente" style={{ gridColumn: 'span 3' }}>
             <span>Cartão Nacional de Saúde (CNS)</span>
             <input
               inputMode="numeric"

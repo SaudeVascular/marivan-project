@@ -361,6 +361,9 @@ export function AgendaPage({ pacientes }) {
   };
 
   const mudarStatus = async (ag, novoStatus) => {
+    // Chegada de paciente de convênio: lembrar de conferir a carteirinha.
+    const cart = novoStatus === 'Aguardando' ? situacaoCarteirinha(ag) : null;
+    if (cart?.alerta) toast.warning(`${nomePaciente(ag.pacienteId)}: ${cart.texto.toLowerCase()}. Confira o cartão do convênio e atualize o cadastro (clique no nome).`);
     setProcessandoId(ag.id);
     try {
       const atualizado = await comTimeout(agendamentosService.atualizarStatus(ag.id, novoStatus, ag.versao));
@@ -381,6 +384,19 @@ export function AgendaPage({ pacientes }) {
   // Recebe depois que o paciente chegou (antes, ele nem está na clínica).
   const podeReceber = (ag) => fazRecepcao && ehParticular(ag) && ['Aguardando', 'Em atendimento', 'Realizado'].includes(ag.status)
     && pagamentos[ag.id]?.status !== 'Pago';
+  // Carteirinha do convênio (migração 64): a Recepção confere na chegada.
+  // Devolve o aviso (ou null) para agendamento de convênio de operadora.
+  const situacaoCarteirinha = (ag) => {
+    if (ehParticular(ag)) return null;
+    const p = pacientes.find(x => x.id === ag.pacienteId);
+    if (!p) return null;
+    if (p.convenioId && p.convenioId !== ag.convenioId) return { alerta: true, texto: 'Cadastro do paciente é de outro convênio' };
+    if (!p.carteirinhaNumero) return { alerta: true, texto: 'Sem nº da carteirinha' };
+    if (p.carteirinhaValidade && p.carteirinhaValidade < ag.data) {
+      return { alerta: true, texto: `Carteirinha vencida em ${p.carteirinhaValidade.split('-').reverse().join('/')}` };
+    }
+    return { alerta: false, texto: `${p.carteirinhaNumero}${p.carteirinhaValidade ? ` · válida até ${p.carteirinhaValidade.slice(5, 7)}/${p.carteirinhaValidade.slice(0, 4)}` : ''}` };
+  };
   const podeAjustar = (ag) => fazRecepcao && ['Agendado', 'Confirmado', 'Aguardando', 'Em atendimento'].includes(ag.status);
 
   // Iniciar atendimento: Em atendimento (passando por Aguardando se a
@@ -435,6 +451,13 @@ export function AgendaPage({ pacientes }) {
         return telefone
           ? <div style={{ fontSize: '12px' }}><a href={`tel:${telefone.replace(/\D/g, '')}`} style={{ color: '#0369a1', textDecoration: 'none' }}>📞 {telefone}</a></div>
           : null;
+      })()}
+      {fazRecepcao && (() => {
+        const cart = situacaoCarteirinha(ag);
+        if (!cart) return null;
+        return cart.alerta
+          ? <div style={{ fontSize: '12px', color: '#b45309', fontWeight: 'bold' }}>⚠ {cart.texto}</div>
+          : <div style={textoMenor}>💳 {cart.texto}</div>;
       })()}
       {ag.observacoes && <div style={textoMenor}>{ag.observacoes}</div>}
     </td>

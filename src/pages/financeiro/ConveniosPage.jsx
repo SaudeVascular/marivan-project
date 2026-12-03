@@ -126,6 +126,7 @@ function ListaConvenios({ convenios, selecionadoId, onSelecionar, onCriado }) {
 const CAMPOS_VAZIOS = {
   nome: '', razaoSocial: '', cnpj: '', registroAns: '', codigoPrestador: '', telefone: '', email: '', site: '',
   cep: '', endereco: '', cidade: '', uf: '', contato: '', prazoPagamentoDias: '', tabelaReferencia: '', observacoes: '',
+  versaoTiss: '', diaFechamento: '',
 };
 
 function DadosOperadora({ convenio, onSalvo, onExcluido }) {
@@ -147,6 +148,10 @@ function DadosOperadora({ convenio, onSalvo, onExcluido }) {
     if (form.cnpj && !cnpjValido(form.cnpj)) { setErro('CNPJ inválido — confira os dígitos.'); return; }
     if (form.registroAns && !/^\d{6}$/.test(form.registroAns)) { setErro('O Registro ANS tem 6 dígitos.'); return; }
     if (form.cep && form.cep.replace(/\D/g, '').length !== 8) { setErro('O CEP tem 8 dígitos.'); return; }
+    if (form.versaoTiss && !/^\d\.\d{2}\.\d{2}$/.test(form.versaoTiss)) { setErro('Versão TISS no formato 0.00.00 (ex.: 4.01.00).'); return; }
+    if (form.diaFechamento !== '' && !(Number.isInteger(Number(form.diaFechamento)) && Number(form.diaFechamento) >= 1 && Number(form.diaFechamento) <= 31)) {
+      setErro('Dia do fechamento entre 1 e 31.'); return;
+    }
     if (form.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.trim())) { setErro('E-mail inválido.'); return; }
     if (form.prazoPagamentoDias !== '' && !(Number(form.prazoPagamentoDias) >= 0 && Number(form.prazoPagamentoDias) <= 365)) {
       setErro('Prazo de pagamento entre 0 e 365 dias.'); return;
@@ -210,6 +215,8 @@ function DadosOperadora({ convenio, onSalvo, onExcluido }) {
             </div>
             {linha('registroAns', 'Registro ANS', { inputMode: 'numeric', maxLength: 6, placeholder: '6 dígitos — sai na guia SP/SADT', onChange: e => setForm(f => ({ ...f, registroAns: e.target.value.replace(/\D/g, '').slice(0, 6) })) })}
             {linha('codigoPrestador', 'Código da clínica na operadora', { maxLength: 30, placeholder: 'Código do contratado' })}
+            {linha('versaoTiss', 'Versão TISS aceita', { maxLength: 7, placeholder: 'Ex.: 4.01.00 — está no portal da operadora' })}
+            {linha('diaFechamento', 'Dia do fechamento do lote', { type: 'number', min: 1, max: 31, placeholder: 'Dia do mês, ex.: 25' })}
             {linha('tabelaReferencia', 'Tabela de referência', { maxLength: 60, placeholder: 'Ex.: TUSS, CBHPM 5ª ed., própria', list: 'tabelas-referencia' })}
             {linha('telefone', 'Telefone', { maxLength: 40 })}
             {linha('email', 'E-mail', { type: 'email', maxLength: 200 })}
