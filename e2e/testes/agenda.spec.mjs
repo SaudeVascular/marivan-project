@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test';
+import { execFileSync } from 'child_process';
+import { readFileSync } from 'fs';
 import { entrar, idPaciente, limparAtendimentos, sql } from '../apoio.mjs';
 
 test('agenda → atendimento → cobrança: a Recepção agenda com o procedimento, a médica assina e o Financeiro vê a cobrança pendente', async ({ page }) => {
@@ -486,4 +488,62 @@ test('autorização prévia: a Recepção registra a senha, o exame concluído v
   await expect(guia).toContainText('Código do procedimento (TUSS)');
   await expect(guia).not.toContainText('Nº da carteirinha do paciente');
   sql(`UPDATE public.pacientes SET carteirinha_numero = NULL, carteirinha_validade = NULL WHERE id = '${a}'`);
+});
+
+test('lote TISS: o Financeiro junta a guia pronta num lote, baixa o XML (válido no XSD da ANS) e registra o protocolo', async ({ page }) => {
+  const a = idPaciente('E2E Paciente A');
+  limparAtendimentos(a);
+  const conv = sql("SELECT id FROM public.convenios WHERE nome = 'E2E Convênio'");
+  const antes = sql(`SELECT registro_ans || '|' || COALESCE(codigo_prestador, '') || '|' || COALESCE(versao_tiss, '') FROM public.convenios WHERE id = '${conv}'`);
+  sql(`UPDATE public.convenios SET codigo_prestador = 'E2EPREST', versao_tiss = '4.03.00', registro_ans = COALESCE(registro_ans, '123456') WHERE id = '${conv}';
+       UPDATE public.configuracoes_clinica SET cnes = '7654321';
+       UPDATE public.perfis SET cbo = '225120', crm = COALESCE(NULLIF(crm, ''), '12345'), uf = COALESCE(NULLIF(uf, ''), 'BA')
+        WHERE id = (SELECT id FROM auth.users WHERE email = 'e2e-medico@example.invalid');
+       UPDATE public.procedimentos SET codigo = '10101012' WHERE nome = 'E2E Consulta';
+       UPDATE public.pacientes SET convenio_id = '${conv}', carteirinha_numero = 'E2ECART', carteirinha_validade = DATE '2031-01-31' WHERE id = '${a}';
+       INSERT INTO public.agendamentos (paciente_id, medico_id, data, hora, procedimento_id, convenio_id)
+       SELECT '${a}', u.id, (now() AT TIME ZONE 'America/Sao_Paulo')::date, '06:50', p.id, '${conv}'
+         FROM auth.users u, public.procedimentos p WHERE u.email = 'e2e-medico@example.invalid' AND p.nome = 'E2E Consulta';
+       UPDATE public.agendamentos SET status = 'Aguardando' WHERE paciente_id = '${a}';
+       UPDATE public.agendamentos SET status = 'Em atendimento' WHERE paciente_id = '${a}';
+       UPDATE public.agendamentos SET status = 'Realizado' WHERE paciente_id = '${a}'`);
+  try {
+    await entrar(page, 'financeiro');
+    await page.goto('/financeiro/guias');
+    await page.getByLabel('Convênio').selectOption({ label: 'E2E Convênio' });
+    const guia = page.getByRole('table', { name: 'Guias de convênio' }).getByRole('row', { name: /E2E Paciente A/i });
+    await expect(guia).toContainText('✓ Pronta');
+
+    page.once('dialog', d => d.accept());
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: /Gerar lote de Consultas \(\d+ pronta/ }).click();
+    const arquivo = await download;
+    expect(arquivo.suggestedFilename()).toMatch(/^\d{6}_[0-9a-f]{32}\.xml$/);
+    const caminho = await arquivo.path();
+    // Validado no XSD oficial da ANS (TISS 4.03.00).
+    execFileSync('xmllint', ['--noout', '--nonet', '--schema', 'tiss/xsd/4.03.00/tissV4_03_00.xsd', caminho], { stdio: 'pipe' });
+    const xml = readFileSync(caminho, 'latin1');
+    expect(xml).toContain('<ans:numeroCarteira>E2ECART</ans:numeroCarteira>');
+    expect(xml).toContain('<ans:codigoPrestadorNaOperadora>E2EPREST</ans:codigoPrestadorNaOperadora>');
+
+    // Saiu das abertas; aparece em "Em lote / enviadas".
+    await expect(guia).toHaveCount(0);
+    await page.getByLabel('Situação').selectOption('lote');
+    await expect(guia).toContainText(/No lote \d{6}/);
+    const numero = sql(`SELECT l.numero FROM public.lotes l JOIN public.guias g ON g.lote_id = l.id WHERE g.paciente_id = '${a}'`);
+    const lote = page.getByRole('table', { name: 'Lotes de guias' }).getByRole('row', { name: new RegExp(`^${numero}`) });
+    await expect(lote).toContainText('Gerado — falta enviar');
+    await expect(lote).toContainText('E2E Convênio');
+    await lote.getByRole('button', { name: /Registrar envio/ }).click();
+    await page.getByLabel('Nº do protocolo da operadora').fill('PROT-E2E-1');
+    await page.getByRole('button', { name: 'Confirmar envio' }).click();
+    await expect(lote).toContainText('✓ Enviado');
+    await expect(lote).toContainText('protocolo PROT-E2E-1');
+    expect(sql(`SELECT status FROM public.guias WHERE paciente_id = '${a}'`)).toBe('Enviada');
+  } finally {
+    const [ans, prest, versao] = antes.split('|');
+    sql(`UPDATE public.convenios SET registro_ans = ${ans ? `'${ans}'` : 'NULL'}, codigo_prestador = ${prest ? `'${prest}'` : 'NULL'}, versao_tiss = ${versao ? `'${versao}'` : 'NULL'} WHERE id = '${conv}';
+         UPDATE public.pacientes SET carteirinha_numero = NULL, carteirinha_validade = NULL WHERE id = '${a}'`);
+    limparAtendimentos(a);
+  }
 });

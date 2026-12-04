@@ -109,7 +109,7 @@ GRANT SELECT ON atores, matriz TO authenticated;
 DO $$
 DECLARE t RECORD; papel TEXT;
 BEGIN
-  PERFORM pg_temp.assert_ok((SELECT count(*)=20 FROM pg_tables WHERE schemaname='public'), 'inventário de 20 tabelas públicas');
+  PERFORM pg_temp.assert_ok((SELECT count(*)=21 FROM pg_tables WHERE schemaname='public'), 'inventário de 21 tabelas públicas');
   FOR t IN SELECT c.oid,c.relname,c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' LOOP
     PERFORM pg_temp.assert_ok(t.relrowsecurity, 'RLS habilitada: ' || t.relname);
     FOREACH papel IN ARRAY ARRAY['anon','authenticated'] LOOP

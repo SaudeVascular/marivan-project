@@ -1,6 +1,7 @@
 -- Somente banco descartável: fixtures e verificações são revertidas no final.
 -- Migração 65: guia nasce com a cobrança de convênio, com a autorização do
 -- agendamento, e lista o que falta para ser faturada.
+-- Migração 66: lotes de guias prontas (um convênio, um tipo).
 BEGIN;
 SELECT set_config('pep.leitura_clinica', 'sim', true);
 INSERT INTO auth.users (id, email) VALUES
@@ -41,7 +42,7 @@ DECLARE
   medica UUID := 'e1000000-0000-4000-8000-000000000001';
   conv UUID := 'e1000000-0000-4000-8000-000000000030';
   hoje DATE := (now() AT TIME ZONE 'America/Sao_Paulo')::date;
-  ag_cons UUID; ag_eco UUID; g RECORD; n INTEGER;
+  ag_cons UUID; ag_eco UUID; g RECORD; n INTEGER; lote public.lotes; dados JSONB;
 BEGIN
   PERFORM pg_temp.como('e1000000-0000-4000-8000-000000000002');
   INSERT INTO public.agendamentos (paciente_id, medico_id, data, hora, procedimento_id, convenio_id)
@@ -59,7 +60,7 @@ BEGIN
   UPDATE public.agendamentos SET status = 'Realizado' WHERE id IN (ag_cons, ag_eco);
 
   PERFORM pg_temp.como('e1000000-0000-4000-8000-000000000003');
-  SELECT count(*) INTO n FROM public.guias;
+  SELECT count(*) INTO n FROM public.guias WHERE paciente_id = pac;
   PERFORM pg_temp.assert_ok(n = 2, format('uma guia por atendimento de convênio: %s', n));
   SELECT * INTO g FROM public.guias_do_periodo(hoje, hoje) WHERE procedimento_nome = 'Ecocardiograma GU';
   PERFORM pg_temp.assert_ok(g.tipo = 'SP/SADT' AND g.senha_autorizacao = 'S998877' AND g.numero_guia_operadora = 'OP555' AND g.valor = 400,
@@ -81,6 +82,12 @@ BEGIN
   SET LOCAL ROLE authenticated;
   PERFORM pg_temp.como('e1000000-0000-4000-8000-000000000003');
   SELECT * INTO g FROM public.guias_do_periodo(hoje, hoje) WHERE procedimento_nome = 'Consulta GU';
+  PERFORM pg_temp.assert_ok(g.pendencias = ARRAY['Versão TISS do convênio (o PEP gera 4.03.00)'], format('só a versão TISS: %s', g.pendencias));
+  RESET ROLE;
+  UPDATE public.convenios SET versao_tiss = '4.03.00' WHERE id = conv;
+  SET LOCAL ROLE authenticated;
+  PERFORM pg_temp.como('e1000000-0000-4000-8000-000000000003');
+  SELECT * INTO g FROM public.guias_do_periodo(hoje, hoje) WHERE procedimento_nome = 'Consulta GU';
   PERFORM pg_temp.assert_ok(cardinality(g.pendencias) = 0, format('consulta pronta: %s', g.pendencias));
 
   -- Financeiro ajusta a autorização; o resto da guia não se edita à mão.
@@ -89,14 +96,42 @@ BEGIN
   PERFORM pg_temp.assert_ok(pg_temp.erro('INSERT INTO public.guias (cobranca_id, paciente_id, convenio_id, tipo, data_atendimento) SELECT cobranca_id, paciente_id, convenio_id, tipo, data_atendimento FROM public.guias LIMIT 1') = '42501',
     'guia não se cria à mão');
 
-  -- Cobrança cancelada cancela a guia.
+  -- Lote: só guias prontas, do convênio e do tipo do lote.
+  PERFORM pg_temp.assert_ok(pg_temp.erro(format('SELECT public.criar_lote(%L, %L, ARRAY[%L]::uuid[])', conv, 'SP/SADT', g.id)) = '22023', 'tipo diferente do lote');
+  PERFORM pg_temp.assert_ok(pg_temp.erro(format('SELECT public.criar_lote(%L, %L, ARRAY(SELECT id FROM public.guias WHERE tipo = %L AND paciente_id = %L))', conv, 'SP/SADT', 'SP/SADT', pac)) = '22023',
+    'guia com pendência não entra no lote');
+  SELECT * INTO lote FROM public.criar_lote(conv, 'Consulta', ARRAY[g.id]);
+  PERFORM pg_temp.assert_ok(lote.quantidade = 1 AND lote.valor_total = 150 AND lote.status = 'Gerado', 'lote gerado');
+  PERFORM pg_temp.assert_ok((SELECT status = 'Em lote' AND lote_id = lote.id FROM public.guias WHERE id = g.id), 'guia fica no lote');
+  PERFORM pg_temp.assert_ok(pg_temp.erro(format('UPDATE public.guias SET senha_autorizacao = %L WHERE id = %L', 'X', g.id)) = '22023', 'guia em lote não se altera');
+  PERFORM pg_temp.assert_ok(pg_temp.erro(format('SELECT public.criar_lote(%L, %L, ARRAY[%L]::uuid[])', conv, 'Consulta', g.id)) = '22023', 'guia não entra em dois lotes');
+  dados := public.dados_lote_tiss(lote.id);
+  PERFORM pg_temp.assert_ok(dados->>'numero' = lote.numero AND dados->'convenio'->>'codigoPrestador' = 'PREST9' AND dados->'clinica'->>'cnes' = '1234567'
+    AND dados->'guias'->0->>'carteirinha' = 'CART1' AND dados->'guias'->0->'procedimento'->>'codigo' = '10101012'
+    AND dados->'guias'->0->'profissional'->>'cbo' = '225120', format('dados do XML: %s', dados));
+
+  -- Cancelar devolve as guias; enviar registra o protocolo e fecha o lote.
+  PERFORM public.cancelar_lote(lote.id);
+  PERFORM pg_temp.assert_ok((SELECT status = 'Aberta' AND lote_id IS NULL FROM public.guias WHERE id = g.id), 'lote cancelado devolve a guia');
+  SELECT * INTO lote FROM public.criar_lote(conv, 'Consulta', ARRAY[g.id]);
+  PERFORM pg_temp.assert_ok(pg_temp.erro(format('SELECT public.marcar_lote_enviado(%L, %L, %L)', lote.id, '', hoje)) = '22023', 'envio sem protocolo');
+  PERFORM public.marcar_lote_enviado(lote.id, 'PROT-2026-001', hoje);
+  PERFORM pg_temp.assert_ok((SELECT status = 'Enviado' AND protocolo = 'PROT-2026-001' FROM public.lotes WHERE id = lote.id)
+    AND (SELECT status FROM public.guias WHERE id = g.id) = 'Enviada', 'enviado com protocolo');
+  PERFORM pg_temp.assert_ok(pg_temp.erro(format('SELECT public.cancelar_lote(%L)', lote.id)) = '22023', 'lote enviado não se cancela');
+
+  -- Cobrança cancelada cancela a guia aberta (a enviada fica como está).
   UPDATE public.cobrancas SET status = 'Cancelado' WHERE agendamento_id = ag_cons;
-  PERFORM pg_temp.assert_ok((SELECT status FROM public.guias WHERE id = g.id) = 'Cancelada', 'cobrança cancelada cancela a guia');
-  PERFORM pg_temp.assert_ok(pg_temp.erro(format('UPDATE public.guias SET senha_autorizacao = %L WHERE id = %L', 'X', g.id)) = '22023', 'guia cancelada não se altera');
+  PERFORM pg_temp.assert_ok((SELECT status FROM public.guias WHERE id = g.id) = 'Enviada', 'guia enviada não muda com a cobrança');
+  UPDATE public.cobrancas SET status = 'Cancelado' WHERE agendamento_id = ag_eco;
+  PERFORM pg_temp.assert_ok((SELECT status FROM public.guias WHERE agendamento_id = ag_eco) = 'Cancelada', 'cobrança cancelada cancela a guia');
+  PERFORM pg_temp.assert_ok(pg_temp.erro(format('UPDATE public.guias SET senha_autorizacao = %L WHERE agendamento_id = %L', 'X', ag_eco)) = '22023', 'guia cancelada não se altera');
 
   -- Recepção e médico não abrem a lista de guias.
   PERFORM pg_temp.como(medica);
   PERFORM pg_temp.assert_ok(pg_temp.erro(format('SELECT * FROM public.guias_do_periodo(%L, %L)', hoje, hoje)) = '42501', 'só Financeiro/Administrador lista as guias');
+  PERFORM pg_temp.assert_ok(pg_temp.erro(format('SELECT public.dados_lote_tiss(%L)', lote.id)) = '42501', 'só Financeiro/Administrador lê o lote');
+  PERFORM pg_temp.assert_ok(NOT EXISTS (SELECT 1 FROM public.lotes), 'médico não vê os lotes');
 END;
 $$;
 ROLLBACK;

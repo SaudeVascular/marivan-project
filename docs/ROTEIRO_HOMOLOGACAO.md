@@ -85,6 +85,9 @@ Ferramentas do desenvolvedor → Rede → "Off-line".
 | 5.29 | Como Financeiro, em Convênios e tabelas, preencher "Versão TISS aceita" e "Dia do fechamento do lote"; como Administrador, preencher o CNES da clínica | Versão só no formato 0.00.00 (ex.: 4.01.00), dia de 1 a 31, CNES com 7 dígitos |
 | 5.30 | Financeiro: em Convênios e tabelas, editar um exame e marcar "Exige autorização do convênio"; agendar esse exame para paciente de convênio | Na Agenda (Recepção): "⚠ Falta a senha de autorização" e o botão "🔒 Autorização"; ao salvar senha e validade, aparece "🔒 Senha … · válida até …" |
 | 5.31 | Concluir o atendimento (médico assina) e, como Financeiro, abrir Financeiro → "📋 Guias de convênio" | A guia aparece (Consulta para consulta, SP/SADT para exame), com a senha; a coluna Situação lista o que falta, com link para corrigir; completando os cadastros, vira "✓ Pronta" |
+| 5.32 | Financeiro → Guias de convênio, filtro num convênio com guia "✓ Pronta" → "Gerar lote de Consultas" | Confirma e baixa o arquivo `NNNNNN_hash.xml`; a guia sai das abertas e aparece em "Em lote / enviadas"; o lote aparece em "Lotes" como "Gerado — falta enviar" |
+| 5.33 | No lote gerado: "Registrar envio" com o protocolo; em outro lote, "Cancelar lote" | Enviado mostra protocolo e data, guias "Enviada"; cancelado devolve as guias para abertas |
+| 5.34 | (Opcional) enviar o XML no validador/portal de uma operadora de teste | Aceito sem erro de estrutura ou de hash |
 
 ## 6. Backup e restauração (com quem administra a Supabase)
 

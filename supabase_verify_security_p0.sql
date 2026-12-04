@@ -115,6 +115,14 @@ BEGIN
      OR has_function_privilege('anon', 'public.guias_do_periodo(date,date,uuid)', 'EXECUTE') THEN
     RAISE EXCEPTION 'P0 inseguro: guias de convênio ausentes ou abertas (aplique a migração 65)';
   END IF;
+  IF to_regclass('public.lotes') IS NULL
+     OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.lotes'::regclass)
+     OR has_table_privilege('anon', 'public.lotes', 'SELECT')
+     OR has_table_privilege('authenticated', 'public.lotes', 'INSERT')
+     OR has_function_privilege('anon', 'public.criar_lote(uuid,text,uuid[])', 'EXECUTE')
+     OR has_function_privilege('anon', 'public.dados_lote_tiss(uuid)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'P0 inseguro: lotes de guias ausentes ou abertos (aplique a migração 66)';
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_validar_agendamento' AND tgrelid = 'public.agendamentos'::regclass)
      OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_validar_cobranca' AND tgrelid = 'public.cobrancas'::regclass)
      OR NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'pacientes_operacao_id_key') THEN

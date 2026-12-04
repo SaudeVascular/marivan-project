@@ -6,9 +6,10 @@ import { guiasService } from '../../services/guias.service';
 import { conveniosService } from '../../services/convenios.service';
 import { comTimeout } from '../../utils/comTimeout';
 import { dataLocalISO, formatarMoeda } from '../../utils/formatters';
+import { LotesTiss, baixarXmlDoLote } from './LotesTiss';
 
-// Faturamento TISS, etapa 2: as guias de convênio do período e o que falta
-// em cada uma para entrar num lote (etapa 3).
+// Faturamento TISS: as guias de convênio do período, o que falta em cada
+// uma (etapa 2) e os lotes com o arquivo XML para a operadora (etapa 3).
 
 // Onde se corrige cada pendência.
 const ONDE_CORRIGIR = {
@@ -45,6 +46,12 @@ export function GuiasPage() {
   const [erro, setErro] = React.useState('');
   const [editando, setEditando] = React.useState(null); // { id, senhaAutorizacao, autorizacaoValidade, numeroOperadora }
   const [salvando, setSalvando] = React.useState(false);
+  const [lotes, setLotes] = React.useState([]);
+  const [gerandoLote, setGerandoLote] = React.useState(false);
+  const carregarLotes = React.useCallback(() => {
+    guiasService.listarLotes().then(setLotes).catch(() => toast.error('Não foi possível carregar os lotes.'));
+  }, [toast]);
+  React.useEffect(() => { carregarLotes(); }, [carregarLotes]);
 
   React.useEffect(() => {
     conveniosService.listar().then(l => setConvenios(l.filter(c => !c.particular))).catch(() => {});
@@ -66,7 +73,29 @@ export function GuiasPage() {
   const comPendencias = abertas.filter(g => g.pendencias.length > 0);
   const visiveis = situacao === 'prontas' ? prontas
     : situacao === 'pendentes' ? comPendencias
-      : situacao === 'canceladas' ? guias.filter(g => g.status === 'Cancelada') : abertas;
+      : situacao === 'canceladas' ? guias.filter(g => g.status === 'Cancelada')
+        : situacao === 'lote' ? guias.filter(g => g.loteId) : abertas;
+
+  // Um lote por tipo (o TISS não mistura Consulta e SP/SADT), até 100 guias.
+  const MAX_GUIAS_LOTE = 100;
+  const gerarLote = async (tipo) => {
+    const escolhidas = prontas.filter(g => g.tipo === tipo).slice(0, MAX_GUIAS_LOTE);
+    const total = escolhidas.reduce((t, g) => t + g.valor, 0);
+    if (!window.confirm(`Gerar um lote de ${tipo} com ${escolhidas.length} guia(s), ${formatarMoeda(total)}?`)) return;
+    setGerandoLote(true);
+    try {
+      const lote = await comTimeout(guiasService.criarLote(convenioId, tipo, escolhidas.map(g => g.id)));
+      carregar();
+      carregarLotes();
+      const { nomeArquivo, avisos } = await baixarXmlDoLote(lote);
+      if (avisos.length) toast.warning(avisos.join(' '));
+      else toast.success(`Lote ${lote.numero} gerado e arquivo ${nomeArquivo} baixado. Envie no portal da operadora e registre o protocolo.`);
+    } catch (err) {
+      toast.error('Não foi possível gerar o lote: ' + err.message);
+    } finally {
+      setGerandoLote(false);
+    }
+  };
 
   const salvarAutorizacao = async () => {
     if (!editando.senhaAutorizacao) { toast.warning('Informe a senha de autorização.'); return; }
@@ -123,6 +152,7 @@ export function GuiasPage() {
             <option value="">Abertas (todas)</option>
             <option value="prontas">Prontas</option>
             <option value="pendentes">Com pendências</option>
+            <option value="lote">Em lote / enviadas</option>
             <option value="canceladas">Canceladas</option>
           </select>
         </label>
@@ -142,6 +172,29 @@ export function GuiasPage() {
                 <div style={{ fontSize: '19px', fontWeight: 'bold' }}>{v}</div>
               </div>
             ))}
+          </div>
+
+          {/* Gerar lote: guias prontas de um convênio, um lote por tipo. */}
+          <div style={{ ...cartao, backgroundColor: '#eff6ff', border: '1px solid #bfdbfe' }}>
+            <strong>📦 Lote de faturamento</strong>
+            {!convenioId ? (
+              <span style={{ marginLeft: '8px', color: '#1e3a8a' }}>Escolha um convênio no filtro acima para juntar as guias prontas num lote.</span>
+            ) : (
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '8px', alignItems: 'center' }}>
+                {['Consulta', 'SP/SADT'].map(tipo => {
+                  const n = prontas.filter(g => g.tipo === tipo).length;
+                  return (
+                    <button key={tipo} type="button" disabled={n === 0 || gerandoLote} onClick={() => gerarLote(tipo)}
+                      style={{ padding: '8px 14px', backgroundColor: n ? '#1d4ed8' : '#9ca3af', color: 'white', border: 'none', borderRadius: '4px', fontWeight: 'bold', cursor: n ? 'pointer' : 'not-allowed' }}>
+                      {gerandoLote ? 'Gerando...' : `Gerar lote de ${tipo === 'Consulta' ? 'Consultas' : 'SP/SADT'} (${Math.min(n, MAX_GUIAS_LOTE)} pronta${n === 1 ? '' : 's'})`}
+                    </button>
+                  );
+                })}
+                <span style={{ fontSize: '13px', color: '#1e3a8a' }}>
+                  Só entram guias prontas do período. O arquivo XML (TISS 4.03.00) é baixado na hora, para enviar no portal da operadora.
+                </span>
+              </div>
+            )}
           </div>
 
           <div style={cartao}>
@@ -179,6 +232,8 @@ export function GuiasPage() {
                           </td>
                           <td style={td}>
                             {g.status === 'Cancelada' ? <span style={{ color: '#6b7280' }}>Cancelada</span>
+                              : g.status === 'Em lote' ? <span style={{ color: '#1d4ed8', fontWeight: 'bold' }}>📦 No lote {g.loteNumero}</span>
+                              : g.status === 'Enviada' ? <span style={{ color: '#166534', fontWeight: 'bold' }}>✓ Enviada (lote {g.loteNumero})</span>
                               : g.pendencias.length === 0 ? <strong style={{ color: '#166534' }}>✓ Pronta</strong>
                                 : (
                                   <div style={{ color: '#92400e' }}>
@@ -219,6 +274,11 @@ export function GuiasPage() {
           </div>
         </>
       )}
+
+      <div style={cartao}>
+        <h3 style={{ marginTop: 0 }}>Lotes</h3>
+        <LotesTiss lotes={lotes} nomeConvenio={(id) => convenios.find(c => c.id === id)?.nome || ''} onMudou={() => { carregar(); carregarLotes(); }} />
+      </div>
     </div>
   );
 }
