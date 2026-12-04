@@ -122,12 +122,12 @@ CONFIRM_STAGING_PUSH=APLICAR_EM_HOMOLOGACAO npm run db:staging:push
 Depois execute `supabase_verify_security_p0.sql` no SQL Editor da homologação
 e faça os testes de interface com dados fictícios.
 
-## Estado atual (24/10/2026)
+## Estado atual (25/10/2026)
 
 | Ambiente | Ref | Migrações | Verificação P0 |
 |---|---|---|---|
-| Homologação | `snhmydckyypgucwbsaus` | 01–42 | OK (24/10) |
-| Produção | `vhaadfzdvhdztfrilohf` | 01–42 | OK (24/10, depois do site novo publicado) |
+| Homologação | `snhmydckyypgucwbsaus` | 01–63 | — (03/12; 63 aplicada pelo usuário) |
+| Produção | `vhaadfzdvhdztfrilohf` | 01–42 | OK (24/10); **43–66 pendentes** — aplicar logo depois de publicar o site (ver abaixo) |
 
 A seção seguinte é histórica: a adoção na produção **já foi feita**, em
 23/10/2026, por `scripts/supabase-atualizar-producao.sh`. O diagnóstico
@@ -143,6 +143,94 @@ pooler `aws-0-sa-east-1` não conhece esse projeto.
 bash scripts/supabase-push-producao.sh                   # dry-run, para
 CONFIRMAR_PUSH=SIM bash scripts/supabase-push-producao.sh # backup, aplica, P0
 ```
+
+### Publicação de 43–66 (site e banco juntos)
+
+- 43: auditoria de acesso recusa registro de outro paciente;
+- 44: assinar exige nome, número do conselho e UF no perfil;
+- 45: CPF validado, gravado no formato 000.000.000-00 e único pelos dígitos;
+  CNS, nascimento e tamanhos validados;
+- 46: retrato da emissão guardado na assinatura (2ª via fiel);
+- 47: criação idempotente e versão/transições em agenda e cobranças;
+- 48: registros clínicos só legíveis pelas funções que registram o acesso;
+  exportação do prontuário e da clínica;
+- 49: procedimento e convênio no agendamento; assinar a consulta conclui o
+  agendamento do dia; agendamento Realizado gera a cobrança Pendente com o
+  valor da tabela do convênio;
+- 50: dados da operadora e tabela de cada convênio (importação de
+  planilha); código e tipo do procedimento; repasse por profissional;
+  relatório de produção. O repasse por procedimento deixa de valer: depois
+  de aplicar, o Administrador define em Administração → Usuários os
+  percentuais de cada profissional, e o Financeiro confere o tipo de cada
+  procedimento (procedimentos antigos com nome começando por "Consulta"
+  viram Consulta; os demais, Procedimento). Até lá, cobranças novas nascem
+  com repasse 0%.
+- 51: importação do catálogo de procedimentos de planilha (código,
+  descrição, tipo e valor particular opcionais); nada é apagado.
+- 52: as duas importações gravam em lote (uma tabela do tamanho da TUSS
+  passava do limite de 8 s da Supabase e não era gravada); descrição de
+  procedimento até 1000 caracteres.
+- 53: assinar a consulta conclui também o agendamento do dia ainda
+  Agendado/Confirmado (sem check-in); sem agendamento, a consulta assinada
+  gera a cobrança direto (a definir, uma por paciente, profissional e dia).
+- 54: desconto no particular (dado pela Recepção, botão Receber) e glosa
+  no convênio; repasse calculado sobre o que de fato entrou (pago − glosa);
+  Financeiro e relatório com valor, desconto, pago, glosa, recebido e as
+  partes da clínica e do profissional.
+- 55: cobrança pendente acompanha a regra de repasse atual do profissional
+  e o tipo atual do procedimento (a paga fica com o da época); totais com
+  a divisão prevista das pendentes.
+- 56: convites pendentes (para o botão "Reenviar convite"). Exige publicar
+  de novo a Edge Function admin-create-user (ação "reenviar").
+- 57: antecedentes do paciente só com registro de acesso ("Viu os
+  antecedentes"); busca e listas trazem os antecedentes vazios.
+- 58: horário de atendimento por profissional (períodos por dia da semana),
+  usado na agenda de vagas do agendamento.
+- 59: status "Remarcado" — remarcar cria outro agendamento na nova data e
+  o original fica "Remarcado"; Agendado pode ir direto a Faltou.
+- 60: iniciar e concluir atendimento ("Em atendimento", "Realizado") só pelo
+  profissional de saúde; a Recepção confirma, registra a chegada, cancela,
+  falta e remarca.
+- 61: e só o profissional para quem o paciente foi agendado — um médico não
+  atende o paciente de outro; sem profissional definido, fica de quem
+  inicia; com o atendimento em andamento, o profissional não é trocado.
+- 62: assinar conclui o atendimento que o profissional iniciou na Agenda
+  mesmo em agendamento de outra data (antes, só o de hoje); conclui também
+  os que ficaram presos "Em atendimento" com o registro já assinado.
+- 63: pagamento do particular em mais de uma forma (cartão e PIX, dinheiro e
+  PIX...): partes em cobranca_pagamentos, somando o valor a pagar; a
+  forma vira "Mais de uma forma" e o detalhe aparece para o Financeiro.
+- 64: faturamento TISS, etapa 1 (cadastros): carteirinha do convênio no
+  paciente (número e validade, pela atualizar_paciente), versão TISS e dia
+  de fechamento no convênio, CNES da clínica.
+- 65: faturamento TISS, etapa 2 (guias): procedimento que exige
+  autorização; senha, validade e nº da guia na operadora no agendamento;
+  guia (Consulta ou SP/SADT) nasce com a cobrança de convênio;
+  guias_do_periodo lista as pendências de cada guia.
+- 66: faturamento TISS, etapa 3 (lotes): lote de guias prontas (um convênio,
+  um tipo, até 100), dados_lote_tiss para o XML TISS 4.03.00 (montado no
+  navegador e validado nos testes contra o XSD oficial em tiss/xsd),
+  envio com protocolo, cancelamento; data da autorização; CBO da lista TISS.
+
+O site novo lê o histórico pela função da 48, e o antigo lê direto (e
+passaria a ver o histórico vazio depois da 48). Por isso, como na
+publicação de 39–42: num horário sem ninguém atendendo, (1) merge na
+`main`, (2) logo em seguida o ensaio e o `CONFIRMAR_PUSH=SIM` do
+`supabase-push-producao.sh`, (3) recarregar as abas abertas.
+
+Antes de aplicar a 44, confira no
+SQL Editor da produção que todo profissional que assina tem os três campos —
+quem não tiver passa a receber a mensagem pedindo para completar o cadastro:
+
+```sql
+SELECT nome, funcao, crm, uf FROM public.perfis
+ WHERE ativo AND (funcao IN ('Médico','Enfermeiro(a)','Psicólogo(a)','Fisioterapeuta')
+                  OR papel_clinico_administrador IS NOT NULL)
+   AND (char_length(btrim(coalesce(nome,''))) < 3 OR btrim(coalesce(crm,'')) = ''
+        OR upper(btrim(coalesce(uf,''))) NOT IN ('AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'));
+```
+
+A 45 para sozinha, sem mudar nada, se já houver CPFs repetidos.
 
 ### Publicação de 39–42 (site e banco juntos — feita em 24/10/2026)
 
@@ -214,8 +302,14 @@ Falhas impedem que a alteração seja considerada pronta para homologação.
 
 - tokens do frontend usam `sessionStorage`, portanto não sobrevivem ao fechamento
   da aba;
-- sessões abertas encerram após 15 minutos sem atividade e limpam rascunhos
+- sessões abertas encerram após 30 minutos sem atividade e limpam rascunhos
   clínicos locais;
+- sair (pelo botão ou por inatividade) fecha a tela na hora e apaga o token
+  deste navegador mesmo sem rede (`services/sessao.service.js`). A revogação
+  no servidor é tentada em seguida; sem conexão, a tela de login avisa e a aba
+  tenta de novo quando a rede voltar (o access token fica só em memória até
+  expirar). Se a aba for recarregada antes disso, a sessão não revogada fica
+  só no servidor — sem nenhuma cópia do token no navegador;
 - o atendimento em digitação é salvo sozinho no servidor como rascunho
   (consulta com status "Rascunho", pela mesma RPC versionada): 10 s depois da
   última tecla, ao esconder a aba e ao sair da tela; em falha, nova tentativa

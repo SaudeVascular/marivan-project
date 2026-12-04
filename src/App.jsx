@@ -19,7 +19,7 @@ import {
   SomenteQuemEmite,
   SomenteFinanceiro,
   SomenteFinanceiroOuMedico,
-  SomenteRecepcao,
+  SomenteProducao,
   SomenteEnfermagem,
 } from './components/guards';
 import { PacientesPage } from './pages/pacientes/PacientesPage';
@@ -35,12 +35,13 @@ import {
   DocumentoPage,
 } from './pages/documentos/DocumentosPages';
 import { AgendaPage } from './pages/agenda/AgendaPages';
-import { RecepcaoPage } from './pages/recepcao/RecepcaoPage';
 import {
-  CatalogoFinanceiroPage,
   FinanceiroPage,
   ImprimirReciboPage,
 } from './pages/financeiro/FinanceiroPages';
+import { ConveniosTabelasPage } from './pages/financeiro/ConveniosPage';
+import { ProducaoPage } from './pages/financeiro/ProducaoPage';
+import { GuiasPage } from './pages/financeiro/GuiasPage';
 import {
   PainelAdministrativoPage,
   UsuariosPage,
@@ -52,6 +53,21 @@ import {
 import { RedefinirSenhaPage } from './pages/auth/RedefinirSenhaPage';
 import { AtivarContaPage } from './pages/auth/AtivarContaPage';
 import { MinhaContaPage } from './pages/auth/MinhaContaPage';
+
+// Ao entrar: Recepção e Médico começam pela Agenda; os demais, por Pacientes.
+const FUNCOES_QUE_COMECAM_NA_AGENDA = ['Médico', 'Recepcionista'];
+function PaginaInicial() {
+  const { funcao } = useAuth();
+  return <Navigate to={FUNCOES_QUE_COMECAM_NA_AGENDA.includes(funcao) ? '/agenda' : '/pacientes'} replace />;
+}
+
+// Financeiro do médico é o relatório de produção: a lista de cobranças
+// (só leitura) não lhe acrescentava nada. Financeiro e Administrador
+// continuam na tela de gestão das cobranças.
+function PaginaFinanceiro({ pacientes }) {
+  const { funcao } = useAuth();
+  return funcao === 'Médico' ? <Navigate to="/financeiro/producao" replace /> : <FinanceiroPage pacientes={pacientes} />;
+}
 
 function AppContent() {
   const [pacientes, setPacientes] = React.useState([]);
@@ -76,7 +92,7 @@ function AppContent() {
         path="/redefinir-senha"
         element={<RedefinirSenhaPage />}
       />
-      <Route path="/" element={<Navigate to="/pacientes" replace />} />
+      <Route path="/" element={<ProtectedLayout><PaginaInicial /></ProtectedLayout>} />
       <Route
         path="/minha-conta"
         element={
@@ -193,13 +209,8 @@ function AppContent() {
       />
       <Route
         path="/recepcao"
-        element={
-          <ProtectedLayout>
-            <SomenteRecepcao>
-              <RecepcaoPage pacientes={pacientes} />
-            </SomenteRecepcao>
-          </ProtectedLayout>
-        }
+        // A página Recepção foi unida à Agenda: favoritos antigos vão para ela.
+        element={<Navigate to="/agenda" replace />}
       />
       <Route
         path="/enfermagem"
@@ -216,7 +227,7 @@ function AppContent() {
         element={
           <ProtectedLayout>
             <SomenteFinanceiroOuMedico>
-              <FinanceiroPage pacientes={pacientes} />
+              <PaginaFinanceiro pacientes={pacientes} />
             </SomenteFinanceiroOuMedico>
           </ProtectedLayout>
         }
@@ -226,8 +237,28 @@ function AppContent() {
         element={
           <ProtectedLayout>
             <SomenteFinanceiro>
-              <CatalogoFinanceiroPage />
+              <ConveniosTabelasPage />
             </SomenteFinanceiro>
+          </ProtectedLayout>
+        }
+      />
+      <Route
+        path="/financeiro/guias"
+        element={
+          <ProtectedLayout>
+            <SomenteFinanceiro>
+              <GuiasPage />
+            </SomenteFinanceiro>
+          </ProtectedLayout>
+        }
+      />
+      <Route
+        path="/financeiro/producao"
+        element={
+          <ProtectedLayout>
+            <SomenteProducao>
+              <ProducaoPage />
+            </SomenteProducao>
           </ProtectedLayout>
         }
       />

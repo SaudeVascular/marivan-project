@@ -29,6 +29,25 @@ button {
   font-size: 16px;
 }
 
+/* Caixas de escolha: o Safari desenha o select nativo com letra pequena e
+   ignora o espaçamento. Visual próprio, com a seta desenhada. */
+select:not([multiple]) {
+  -webkit-appearance: none;
+  appearance: none;
+  font-size: 16px;
+  color: #111827;
+  min-height: 40px;
+  padding: 8px 34px 8px 10px !important;
+  border: 1px solid #9ca3af;
+  border-radius: 6px;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23374151' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center;
+  cursor: pointer;
+}
+select:not([multiple]):disabled {
+  background-color: #f3f4f6;
+  cursor: not-allowed;
+}
+
 .field-note {
   font-size: 13px !important;
 }
@@ -439,6 +458,32 @@ button {
   margin-bottom: 12px;
 }
 
+/* Agendamento: profissional + duração; calendário de vagas + horários do dia */
+.form-grid-2col {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.agenda-vagas {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+/* Formulário de agendamento compacto */
+.agendamento-linha {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 10px;
+  align-items: start;
+}
+.agendamento-linha-1 { grid-template-columns: 2fr 1.5fr 0.7fr; }
+.agendamento-linha-2 { grid-template-columns: 1fr 0.7fr 1.2fr 1.8fr 0.9fr; }
+.agendamento-linha-3 { grid-template-columns: 1fr auto; align-items: end; }
+.cadastro-rapido { display: grid; gap: 10px; grid-template-columns: 2fr 1fr 1.2fr; }
+
 /* Document print preview */
 .doc-preview {
   background-color: white;
@@ -449,6 +494,9 @@ button {
 
 /* ===== TABLET (769px – 1024px) ===== */
 @media (max-width: 1024px) {
+  .agendamento-linha-1 { grid-template-columns: 1fr 1fr; }
+  .agendamento-linha-2 { grid-template-columns: 1fr 1fr 1fr; }
+  .cadastro-rapido { grid-template-columns: 1fr 1fr; }
   .pep-outer {
     padding: 16px;
   }
@@ -558,7 +606,11 @@ button {
   }
 
   /* Document forms: single column */
-  .form-grid-3col {
+  .form-grid-3col,
+  .form-grid-2col,
+  .agenda-vagas,
+  .agendamento-linha,
+  .cadastro-rapido {
     grid-template-columns: 1fr;
   }
 
@@ -646,10 +698,28 @@ button {
   margin: 10mm 14mm;
 }
 
+/* Relatório de produção: o cabeçalho da clínica só sai no papel; na
+   tela, filtros e cartões; na folha, tabelas compactas e cabeçalho de
+   tabela repetido em cada página. */
+.so-impressao { display: none; }
+@media (max-width: 800px) {
+  .grade-convenios { grid-template-columns: 1fr !important; }
+}
+
 @media print {
   .no-print {
     display: none !important;
   }
+
+  .so-impressao { display: block; }
+  .relatorio-producao table { font-size: 8.5pt !important; }
+  .relatorio-producao th, .relatorio-producao td { padding: 2px 4px !important; }
+  .relatorio-producao tr { break-inside: avoid; }
+  .relatorio-producao thead { display: table-header-group; }
+  .relatorio-producao .bloco-relatorio { padding: 0 !important; margin-bottom: 10px !important; }
+  .relatorio-producao .bloco-relatorio h3 { font-size: 11pt; margin: 8px 0 4px; }
+  .relatorio-producao .cartoes-resumo > div { border: 1px solid #ccc; padding: 4px 8px !important; min-width: 0 !important; }
+  .relatorio-producao .cartoes-resumo [style*="font-size: 20px"] { font-size: 11pt !important; }
 
   body {
     background: white !important;

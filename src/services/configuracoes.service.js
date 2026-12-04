@@ -13,6 +13,8 @@ const fromDb = (c) => ({
   cidade: c.cidade || '',
   telefone: c.telefone || '',
   logoUrl: c.logo_url || '',
+  // CNES (migração 64): vai nas guias e nos lotes TISS.
+  cnes: c.cnes || '',
 });
 
 export const configuracoesService = {
@@ -28,13 +30,14 @@ export const configuracoesService = {
     return data ? fromDb(data) : null;
   },
 
-  async atualizar(id, { nome, nomeFantasia, cnpj, cep, endereco, numero, complemento, cidade, telefone, logoUrl }) {
+  async atualizar(id, { nome, nomeFantasia, cnpj, cnes, cep, endereco, numero, complemento, cidade, telefone, logoUrl }) {
     const { data, error } = await supabase
       .from('configuracoes_clinica')
       .update({
         nome,
         nome_fantasia: nomeFantasia,
         cnpj,
+        cnes: String(cnes || '').replace(/\D/g, '') || null,
         cep,
         endereco,
         numero,
