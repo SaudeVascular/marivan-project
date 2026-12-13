@@ -1,14 +1,15 @@
 import React from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { CONSELHO_POR_FUNCAO, podeEmitir } from '../../constants/roles';
 import { usePacienteAtual } from '../../hooks/usePacienteAtual';
+import { baixarJson, exportacaoService, nomeArquivoExportacao } from '../../services/exportacao.service';
+import { EstadoPaciente } from '../../components/common/EstadoPaciente';
 import { useAutoSave } from '../../hooks/useAutoSave';
 import { Header, painelStyle, atalhoStyle } from '../../components/common/Layout';
 import { useToast } from '../../components/common/Toast';
 import { registrosService, aplicarRegistroConfirmado, confirmarRecebimentoRegistro } from '../../services/registros.service';
 import { pacientesService } from '../../services/pacientes.service';
-import { acessosService } from '../../services/acessos.service';
 import { mesclarPacientes } from '../../hooks/usePacientesCache';
 import { usuariosService } from '../../services/usuarios.service';
 import { comTimeout } from '../../utils/comTimeout';
@@ -48,12 +49,16 @@ function statusSalvamento({ autoSalvo, pendente, localEm }) {
 function ProntuarioConteudo({ pacientes, setPacientes }) {
   const toast = useToast();
   const { user, funcaoClinicaEfetiva } = useAuth();
+  // Ao assinar, volta sempre para a Agenda (chamar o próximo paciente);
+  // a assinatura conclui o agendamento do próprio profissional (migração 53).
+  const navigate = useNavigate();
   // Papel efetivo (migração 30): também vale para Administrador com
   // papel_clinico_administrador='Enfermeiro(a)' concedido — sem isso, essa
   // conta veria a tela de Médico e teria a gravação recusada pelo banco.
   const enfermeiro = funcaoClinicaEfetiva === 'Enfermeiro(a)';
   const emite = (tipo) => podeEmitir(funcaoClinicaEfetiva, tipo);
-  const { paciente, carregando: carregandoPaciente } = usePacienteAtual(pacientes);
+  const { paciente, estado: estadoPaciente, recarregar: recarregarPaciente } = usePacienteAtual(pacientes);
+  const [exportando, setExportando] = React.useState(false);
   const [atendimentoAtual, setAtendimentoAtual] = React.useState('');
   const [rascunhoRegistroId, setRascunhoRegistroId] = React.useState(null);
   const [rascunhoVersao, setRascunhoVersao] = React.useState(null);
@@ -111,13 +116,17 @@ function ProntuarioConteudo({ pacientes, setPacientes }) {
   });
   const isDragging = React.useRef(false);
   const splitContainerRef = React.useRef(null);
-  const cabecalhosFixosRef = React.useRef(null);
+  // Ref por callback: a faixa fixa só aparece depois que o paciente
+  // carrega (leitura registrada, migração 57); medir só na primeira
+  // renderização deixava o espaço reservado com altura 0 e a faixa
+  // cobrindo o começo do atendimento.
+  const [cabecalhosFixos, setCabecalhosFixos] = React.useState(null);
   const [alturaCabecalhosFixos, setAlturaCabecalhosFixos] = React.useState(0);
   const [rascunhoRestaurado, setRascunhoRestaurado] = React.useState(false);
   const [dadosClinicosAbertos, setDadosClinicosAbertos] = React.useState(true);
 
   React.useLayoutEffect(() => {
-    const elemento = cabecalhosFixosRef.current;
+    const elemento = cabecalhosFixos;
     if (!elemento) return undefined;
 
     const medir = () => setAlturaCabecalhosFixos(Math.ceil(elemento.getBoundingClientRect().height));
@@ -131,7 +140,7 @@ function ProntuarioConteudo({ pacientes, setPacientes }) {
       observer?.disconnect();
       window.removeEventListener('resize', medir);
     };
-  }, [dadosClinicosAbertos, editandoClinicos, erroClinicos]);
+  }, [cabecalhosFixos]);
 
   React.useEffect(() => {
     usuariosService.listar().then(setUsuarios).catch(() => toast.error('Não foi possível carregar os profissionais. Recarregue a página para tentar novamente.'));
@@ -238,15 +247,8 @@ function ProntuarioConteudo({ pacientes, setPacientes }) {
     }
   }, [paciente?.id, setPacientes]);
 
-  // Auditoria de leitura: uma vez por paciente aberto nesta tela (não a
-  // cada recarga do histórico; a ref evita o registro em dobro do
-  // StrictMode em desenvolvimento).
-  const acessoRegistrado = React.useRef(null);
-  React.useEffect(() => {
-    if (!paciente?.id || acessoRegistrado.current === paciente.id) return;
-    acessoRegistrado.current = paciente.id;
-    acessosService.registrar(paciente.id, 'abrir_prontuario');
-  }, [paciente?.id]);
+  // Auditoria de leitura: o próprio banco registra ao devolver o histórico
+  // (ler_registros_paciente, migração 48) — o app não registra mais.
 
   React.useEffect(() => {
     if (!paciente?.id) return;
@@ -295,7 +297,7 @@ function ProntuarioConteudo({ pacientes, setPacientes }) {
     };
   }, [salvarAgora]);
 
-  if (!paciente) return <p>{carregandoPaciente ? 'Carregando paciente...' : 'Paciente não encontrado.'}</p>;
+  if (!paciente) return <EstadoPaciente estado={estadoPaciente} recarregar={recarregarPaciente} />;
 
   const registros = paciente.registros || [];
 
@@ -366,6 +368,10 @@ function ProntuarioConteudo({ pacientes, setPacientes }) {
         setAtendimentoAtual('');
         definirRascunho(null, null);
         setRascunhoRestaurado(false);
+        if (!automatico) {
+          toast.success('Atendimento assinado.');
+          navigate('/agenda', { replace: true });
+        }
       } else {
         definirRascunho(salvo.id, salvo.versao);
         // O texto mais recente, não o enviado: o que foi digitado durante a
@@ -400,12 +406,25 @@ function ProntuarioConteudo({ pacientes, setPacientes }) {
 
   gravarRef.current = gravarAtendimento;
 
+  const exportarProntuario = async () => {
+    setExportando(true);
+    try {
+      const dados = await exportacaoService.prontuario(paciente.id);
+      baixarJson(nomeArquivoExportacao('prontuario', paciente.nome), dados);
+    } catch (err) {
+      toast.error('Não foi possível exportar o prontuário: ' + (err?.message || 'erro de conexão'));
+    } finally {
+      setExportando(false);
+    }
+  };
+
   const salvarComoRascunho = () => gravarAtendimento(false);
   const finalizarEAssinar = () => gravarAtendimento(true);
 
   const carregarVersaoAtual = async () => {
     try {
-      const atual = await comTimeout(registrosService.buscarPorId(conflito.id));
+      const atual = await comTimeout(registrosService.buscarDoPaciente(conflito.id, paciente.id));
+      if (!atual) throw new Error('Registro não encontrado');
       setConflito(anterior => anterior?.id === atual.id ? { ...anterior, atual } : anterior);
       aplicarRegistroSalvo(atual);
     } catch {
@@ -511,7 +530,7 @@ function ProntuarioConteudo({ pacientes, setPacientes }) {
     } catch (err) {
       if (err?.code === 'P4090') {
         try {
-          const atual = await comTimeout(pacientesService.buscarPorId(paciente.id));
+          const atual = await comTimeout(pacientesService.buscarClinico(paciente.id));
           setPacientes(prev => mesclarPacientes(prev, [atual]));
           setConflitoClinicos({ atual });
         } catch {
@@ -577,7 +596,7 @@ function ProntuarioConteudo({ pacientes, setPacientes }) {
 
   return (
     <div className="prontuario-page">
-      <div ref={cabecalhosFixosRef} className="prontuario-cabecalhos-fixos">
+      <div ref={setCabecalhosFixos} className="prontuario-cabecalhos-fixos">
         <Header />
         {/* Faixa horizontal fixa: dados do paciente + dados clínicos */}
         <div className="prontuario-topo" style={{ ...painelStyle, padding: '8px 12px', marginTop: '0', boxShadow: '0 2px 8px rgba(0,0,0,0.10)' }}>
@@ -885,9 +904,14 @@ function ProntuarioConteudo({ pacientes, setPacientes }) {
               </>}
             </>}
           </section>}
-          <button disabled={carregandoHistorico} onClick={() => setTentativaHistorico(valor => valor + 1)}>
-            Atualizar histórico
-          </button>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
+            <button disabled={carregandoHistorico} onClick={() => setTentativaHistorico(valor => valor + 1)}>
+              Atualizar histórico
+            </button>
+            <button disabled={exportando} onClick={exportarProntuario} title="Baixa o prontuário completo (registros, autoria, datas, retificações) em JSON. A exportação fica registrada.">
+              {exportando ? 'Exportando...' : 'Exportar prontuário'}
+            </button>
+          </div>
 
           <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', flexWrap: 'wrap' }}>
             <select value={filtroTipo} onChange={e => setFiltroTipo(e.target.value)} style={{ padding: '7px', fontSize: '16px', flex: '1', minWidth: '140px' }}>

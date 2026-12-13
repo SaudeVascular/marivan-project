@@ -1,5 +1,5 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { Header } from '../../components/common/Layout';
 import { useToast } from '../../components/common/Toast';
@@ -7,7 +7,9 @@ import { pacientesService } from '../../services/pacientes.service';
 import { useBuscaPacientes, mesclarPacientes } from '../../hooks/usePacientesCache';
 import { conveniosService } from '../../services/convenios.service';
 import { comTimeout } from '../../utils/comTimeout';
-import { dataBrasileiraParaISO, formatarData, formatarDataDigitada, formatarCPF } from '../../utils/mascaras';
+import { dataBrasileiraParaISO, formatarData, formatarDataDigitada, formatarCPF, formatarTelefone } from '../../utils/mascaras';
+import { cnsValido, cpfValido } from '../../utils/validacaoCadastro';
+import { PacientesDesativados } from './PacientesDesativados';
 
 export function PacientesPage({ setPacientes }) {
   const navigate = useNavigate();
@@ -27,15 +29,6 @@ export function PacientesPage({ setPacientes }) {
   React.useEffect(() => {
     conveniosService.listar().then(setConvenios).catch(() => toast.error('Não foi possível carregar os convênios. Recarregue a página antes de editar o cadastro.'));
   }, [toast]);
-
-  const formatarTelefone = (valor) => {
-    const n = valor.replace(/\D/g, '').slice(0, 11);
-    if (n.length === 0) return '';
-    if (n.length <= 2) return `(${n}`;
-    if (n.length <= 6) return `(${n.slice(0, 2)}) ${n.slice(2)}`;
-    if (n.length <= 10) return `(${n.slice(0, 2)}) ${n.slice(2, 6)}-${n.slice(6)}`;
-    return `(${n.slice(0, 2)}) ${n.slice(2, 7)}-${n.slice(7)}`;
-  };
 
   const formatarCEP = (valor) => {
     const n = valor.replace(/\D/g, '').slice(0, 8);
@@ -75,7 +68,9 @@ export function PacientesPage({ setPacientes }) {
     endereco: '',
     numero: '',
     complemento: '',
-    cns: ''
+    cns: '',
+    carteirinhaNumero: '',
+    carteirinhaValidade: ''
   });
 
   // Busca e paginação no servidor (50 por vez, "Carregar mais").
@@ -94,11 +89,17 @@ export function PacientesPage({ setPacientes }) {
       endereco: '',
       numero: '',
       complemento: '',
-      cns: ''
+      cns: '',
+      carteirinhaNumero: '',
+      carteirinhaValidade: ''
     });
     setPacienteEditando(null);
     setConflitoCadastro(null);
   };
+
+  // Convênio de operadora (não o "Particular"): pede a carteirinha.
+  const convenioEscolhido = convenios.find(c => c.id === novoPaciente.convenioId);
+  const temConvenio = !!convenioEscolhido && !convenioEscolhido.particular;
 
   const salvarPaciente = async () => {
     const nascimentoISO = novoPaciente.nascimento
@@ -117,8 +118,15 @@ export function PacientesPage({ setPacientes }) {
       return;
     }
 
-    if (novoPaciente.cns && novoPaciente.cns.length !== 15) {
-      toast.warning('O Cartão Nacional de Saúde tem 15 dígitos.');
+    // Como no banco (migração 45): CPF e CNS só são conferidos quando
+    // mudam — um cadastro antigo com CPF fora do padrão continua editável.
+    const mudou = campo => !pacienteEditando || (novoPaciente[campo] || '') !== (pacienteEditando[campo] || '');
+    if (novoPaciente.cpf && mudou('cpf') && !cpfValido(novoPaciente.cpf)) {
+      toast.warning('CPF inválido: confira os 11 dígitos. O CPF é opcional — deixe em branco se o paciente não tiver.');
+      return;
+    }
+    if (novoPaciente.cns && mudou('cns') && !cnsValido(novoPaciente.cns)) {
+      toast.warning('Cartão Nacional de Saúde inválido: confira os 15 dígitos.');
       return;
     }
     // CPF repetido: o banco recusa (UNIQUE) e o erro 23505 é tratado
@@ -132,8 +140,15 @@ export function PacientesPage({ setPacientes }) {
         const atualizado = await comTimeout(pacientesService.atualizarCadastro(pacienteEditando.id, dadosParaSalvar, pacienteEditando.versaoCadastro));
         setPacientes(prev => mesclarPacientes(prev, [atualizado]));
       } else {
-        const criado = await comTimeout(pacientesService.criar(dadosParaSalvar));
-        setPacientes(prev => mesclarPacientes(prev, [criado]));
+        // Sem comTimeout por fora: o serviço repete com a mesma operação e
+        // nunca duplica o cadastro (utils/operacaoCriacao).
+        const criado = await pacientesService.criar(dadosParaSalvar);
+        if (criado.recuperado) {
+          toast.warning('Um cadastro salvo antes, sem confirmação na hora, já estava gravado e foi recuperado. Confira os dados do paciente.');
+        } else if (criado.releituraPendente) {
+          toast.warning('Paciente cadastrado. Não foi possível recarregar os dados agora; a lista será atualizada.');
+        }
+        if (!criado.releituraPendente) setPacientes(prev => mesclarPacientes(prev, [criado]));
       }
       limparFormulario();
       resultado.recarregar();
@@ -163,7 +178,7 @@ export function PacientesPage({ setPacientes }) {
 
   const desativarPaciente = async (paciente) => {
     const confirmado = window.confirm(
-      `Desativar o cadastro de "${paciente.nome}"?\n\nO paciente sai da lista e das buscas, mas o histórico dele no prontuário é mantido. Isso não é uma exclusão definitiva, mas hoje só é revertida diretamente no banco de dados.`
+      `Desativar o cadastro de "${paciente.nome}"?\n\nO paciente sai da lista e das buscas, mas o histórico dele no prontuário é mantido. Isso não é uma exclusão definitiva: dá para reativar em "Pacientes desativados", no fim desta página.`
     );
     if (!confirmado) return;
     setProcessandoId(paciente.id);
@@ -196,11 +211,33 @@ export function PacientesPage({ setPacientes }) {
       endereco: paciente.endereco || '',
       numero: paciente.numero || '',
       complemento: paciente.complemento || '',
-      cns: paciente.cns || ''
+      cns: paciente.cns || '',
+      carteirinhaNumero: paciente.carteirinhaNumero || '',
+      carteirinhaValidade: paciente.carteirinhaValidade || ''
     });
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  // Vindo da Agenda (clique no nome do paciente): /pacientes?editar=<id>
+  // abre o cadastro dele para edição.
+  const [parametros, setParametros] = useSearchParams();
+  const editarId = parametros.get('editar');
+  const abrirEdicao = React.useRef(editarPaciente);
+  abrirEdicao.current = editarPaciente;
+  React.useEffect(() => {
+    if (!editarId) return undefined;
+    let ativo = true;
+    pacientesService.buscarPorIds([editarId])
+      .then(([paciente]) => {
+        if (!ativo) return;
+        if (paciente) abrirEdicao.current(paciente);
+        else toast.error('Paciente não encontrado.');
+        setParametros({}, { replace: true });
+      })
+      .catch(() => { if (ativo) toast.error('Não foi possível abrir o cadastro do paciente.'); });
+    return () => { ativo = false; };
+  }, [editarId, setParametros, toast]);
 
   return (
     <div>
@@ -316,7 +353,7 @@ export function PacientesPage({ setPacientes }) {
               onChange={(e) => setNovoPaciente({ ...novoPaciente, complemento: e.target.value })}
             />
           </label>
-          <label className="campo-cadastro-paciente" style={{ gridColumn: 'span 8' }}>
+          <label className="campo-cadastro-paciente" style={{ gridColumn: 'span 4' }}>
             <span>Convênio</span>
             <select
               value={novoPaciente.convenioId}
@@ -328,7 +365,27 @@ export function PacientesPage({ setPacientes }) {
               ))}
             </select>
           </label>
-          <label className="campo-cadastro-paciente" style={{ gridColumn: 'span 4' }}>
+          {/* Carteira do beneficiário: vai na guia e no lote TISS (migração 64). */}
+          <label className="campo-cadastro-paciente" style={{ gridColumn: 'span 3' }}>
+            <span>Nº da carteirinha do convênio</span>
+            <input
+              placeholder={temConvenio ? 'Como está no cartão' : 'Escolha o convênio'}
+              disabled={!temConvenio}
+              value={novoPaciente.carteirinhaNumero}
+              onChange={(e) => setNovoPaciente({ ...novoPaciente, carteirinhaNumero: e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 20) })}
+              maxLength={20}
+            />
+          </label>
+          <label className="campo-cadastro-paciente" style={{ gridColumn: 'span 2' }}>
+            <span>Validade da carteirinha</span>
+            <input
+              type="date"
+              disabled={!temConvenio}
+              value={novoPaciente.carteirinhaValidade}
+              onChange={(e) => setNovoPaciente({ ...novoPaciente, carteirinhaValidade: e.target.value })}
+            />
+          </label>
+          <label className="campo-cadastro-paciente" style={{ gridColumn: 'span 3' }}>
             <span>Cartão Nacional de Saúde (CNS)</span>
             <input
               inputMode="numeric"
@@ -532,6 +589,8 @@ export function PacientesPage({ setPacientes }) {
           )}
         </div>
       </div>
+
+      <PacientesDesativados aoReativar={() => resultado.recarregar()} />
     </div>
   );
 }
