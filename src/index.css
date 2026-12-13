@@ -712,8 +712,12 @@ select:not([multiple]):disabled {
   }
 
   .so-impressao { display: block; }
-  .relatorio-producao table { font-size: 8.5pt !important; }
+  .relatorio-producao table { font-size: 8pt !important; width: 100% !important; }
   .relatorio-producao th, .relatorio-producao td { padding: 2px 4px !important; }
+  /* Títulos quebram linha no papel; a rolagem horizontal da tela cortava
+     as últimas colunas na impressão. */
+  .relatorio-producao th { white-space: normal !important; font-size: 8pt !important; }
+  .relatorio-producao .bloco-relatorio > div { overflow: visible !important; }
   .relatorio-producao tr { break-inside: avoid; }
   .relatorio-producao thead { display: table-header-group; }
   .relatorio-producao .bloco-relatorio { padding: 0 !important; margin-bottom: 10px !important; }

@@ -169,6 +169,9 @@ export function ProducaoPage() {
 
   return (
     <div className="relatorio-producao">
+      {/* Só enquanto o relatório está aberto: folha em paisagem (muitas
+          colunas de valores). A regra vem depois da do index.css e vale no lugar dela. */}
+      <style>{'@page { size: A4 landscape; margin: 8mm 10mm; }'}</style>
       <div className="no-print">
         <Header />
         <Link to={gestor ? '/financeiro' : (funcao === 'Médico' ? '/agenda' : '/pacientes')}>← Voltar</Link>
