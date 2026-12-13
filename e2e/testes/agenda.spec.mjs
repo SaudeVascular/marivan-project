@@ -510,7 +510,7 @@ test('lote TISS: o Financeiro junta a guia pronta num lote, baixa o XML (válido
   try {
     await entrar(page, 'financeiro');
     await page.goto('/financeiro/guias');
-    await page.getByLabel('Convênio').selectOption({ label: 'E2E Convênio' });
+    await page.getByLabel('Convênio', { exact: true }).selectOption({ label: 'E2E Convênio' });
     const guia = page.getByRole('table', { name: 'Guias de convênio' }).getByRole('row', { name: /E2E Paciente A/i });
     await expect(guia).toContainText('✓ Pronta');
 

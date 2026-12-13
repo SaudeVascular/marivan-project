@@ -129,8 +129,8 @@ e faça os testes de interface com dados fictícios.
 
 | Ambiente | Ref | Migrações | Verificação P0 |
 |---|---|---|---|
-| Homologação | `snhmydckyypgucwbsaus` | 01–63 | — (03/12; 63 aplicada pelo usuário) |
-| Produção | `vhaadfzdvhdztfrilohf` | 01–42 | OK (24/10); **43–67 pendentes** — aplicar logo depois de publicar o site (ver abaixo) |
+| Homologação | `snhmydckyypgucwbsaus` | 01–63 confirmadas; 64–68 enviadas para aplicar | — (03/12; 63 aplicada pelo usuário) |
+| Produção | `vhaadfzdvhdztfrilohf` | 01–42 | OK (24/10); **43–68 pendentes** — aplicar logo depois de publicar o site (ver abaixo) |
 
 A seção seguinte é histórica: a adoção na produção **já foi feita**, em
 23/10/2026, por `scripts/supabase-atualizar-producao.sh`. O diagnóstico
@@ -147,7 +147,7 @@ bash scripts/supabase-push-producao.sh                   # dry-run, para
 CONFIRMAR_PUSH=SIM bash scripts/supabase-push-producao.sh # backup, aplica, P0
 ```
 
-### Publicação de 43–67 (site e banco juntos)
+### Publicação de 43–68 (site e banco juntos)
 
 - 43: auditoria de acesso recusa registro de outro paciente;
 - 44: assinar exige nome, número do conselho e UF no perfil;
@@ -218,6 +218,9 @@ CONFIRMAR_PUSH=SIM bash scripts/supabase-push-producao.sh # backup, aplica, P0
   data e glosa (código da Tabela 38 e motivo), com a cobrança acompanhando;
   recurso de glosa e resultado (valor recuperado volta à cobrança); lote
   com todas as guias respondidas fica Concluído.
+- 68: a data de pagamento do convênio é a mesma na guia e na cobrança (a do
+  demonstrativo, não a do lançamento); o resultado do recurso pede a data
+  em que o valor recuperado foi pago.
 
 O site novo lê o histórico pela função da 48, e o antigo lê direto (e
 passaria a ver o histórico vazio depois da 48). Por isso, como na

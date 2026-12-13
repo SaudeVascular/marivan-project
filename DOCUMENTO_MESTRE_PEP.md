@@ -1,8 +1,8 @@
 # Documento Mestre do Projeto — PEP
 
 **Responsável clínico:** Dr. Marivan Araujo
-**Versão:** 2.7 — 11/11/2026
-**Estado:** publicado em produção (https://marivan-project.vercel.app) e em uso; validação operacional com a equipe em andamento.
+**Versão:** 2.8 — 13/12/2026
+**Estado:** em homologação, só com dados fictícios. A produção (https://marivan-project.vercel.app) está publicada nas migrações 01–42, mas **ainda não tem uso real**: pacientes, usuários e dados reais só entram quando o responsável clínico liberar, depois da homologação completa.
 
 Este documento distingue implementação de validação operacional. Um recurso
 implementado no código não está necessariamente validado por quem usa.
@@ -36,12 +36,12 @@ A chave `service_role` nunca pertence ao bundle ou às variáveis do frontend.
 
 | Ambiente | Uso | Banco | Usuários |
 |---|---|---|---|
-| Produção | https://marivan-project.vercel.app | Supabase `vhaadfzdvhdztfrilohf`, migrações 01–42 | Equipe real, criada por convite |
-| Homologação | Previews da Vercel (cada pull request) | Supabase `snhmydckyypgucwbsaus`, migrações 01–42 | Só contas fictícias |
+| Produção | https://marivan-project.vercel.app | Supabase `vhaadfzdvhdztfrilohf`, migrações 01–42 (43 em diante pendentes) | Sem uso real até a liberação; equipe real criada por convite quando liberada |
+| Homologação | Previews da Vercel (cada pull request) | Supabase `snhmydckyypgucwbsaus`, migrações 01–67 (68 a aplicar) | Só contas fictícias: Administrador, Médico, Enfermagem, Recepção e Financeiro |
 | Local | `npm start` no computador de desenvolvimento | Supabase local (Docker) | Só contas fictícias |
 
 Cada ambiente tem seu próprio Auth: uma conta de um não existe nos outros.
-Dados reais de pacientes ficam só na produção. Procedimento em
+Dados reais de pacientes ficarão só na produção, depois da liberação. Procedimento em
 [AMBIENTES_E_MIGRACOES.md](docs/AMBIENTES_E_MIGRACOES.md).
 
 ## Estado funcional
@@ -63,6 +63,8 @@ Dados reais de pacientes ficam só na produção. Procedimento em
 | Financeiro | IMPLEMENTADO | Cobranças, catálogos, recibos e leitura das próprias cobranças por todo profissional de saúde (migração 50). Totais calculados no banco (`resumo_cobrancas`) e lista paginada, sem o limite de 1000 linhas da API. Criação idempotente, versão nas alterações, transições de status e data de pagamento definida pelo banco (apagada ao desfazer o pagamento) — migração 47. Agendamento Realizado gera a cobrança Pendente com procedimento, convênio, profissional, valor da tabela do convênio e repasse (uma por agendamento); sem procedimento, nasce "valor a definir" e só pode ser paga depois de ajustada — migração 49. |
 | Usuários | IMPLEMENTADO / EM VALIDAÇÃO | Convites por Edge Function com Administrador ativo e origens explícitas, publicada em produção. Quem não ativou a conta aparece como "Convite pendente", com "Reenviar convite" (migração 56). Falta acompanhar o fluxo completo de convite por e-mail com cada novo membro. |
 | Clínica e filiais | IMPLEMENTADO | Cadastro/configuração e múltiplas filiais. Não representa isolamento entre organizações independentes. |
+| Agenda (dia da clínica) | IMPLEMENTADO / EM VALIDAÇÃO | Recepção e médico entram pela Agenda: calendário do mês, lista do dia em colunas por profissional, status (Confirmado, Chegou, Atrasado, Em atendimento, Atendido, Cancelou, Faltou, Remarcou) e lista de atendidos. Só o profissional do agendamento inicia e conclui o atendimento; assinar volta à Agenda e conclui o agendamento, de qualquer data (migrações 59–62). A antiga página Recepção foi unida à Agenda: receber (inclusive em mais de uma forma de pagamento, migração 63), ajustar procedimento, remarcar, cadastro rápido de paciente novo e conferência da carteirinha. |
+| Faturamento de convênios (TISS) | IMPLEMENTADO / EM VALIDAÇÃO | Carteirinha, CNES, versão TISS e fechamento (64); autorização prévia com senha e guias Consulta/SP-SADT nascidas da cobrança, com pendências (65); lotes de guias e arquivo XML TISS 4.03.00 validado nos testes contra o XSD oficial da ANS, hash MD5 pela regra do Componente Organizacional, envio com protocolo (66); retorno por guia, glosa com código e motivo, recurso, com a cobrança e o repasse acompanhando e a mesma data de pagamento na guia e na cobrança (67–68). Falta: validar o XML no portal de uma operadora real, importar o demonstrativo XML e assinatura digital do arquivo. |
 | Exportação | IMPLEMENTADO | Prontuário de um paciente (quem lê o prontuário) e clínica inteira (Administrador com papel clínico), em JSON com registros, autoria, datas, retificações e retrato das emissões; montado no navegador, sem cópia no servidor; registrado na auditoria (migração 48). |
 | Erros de carregamento | IMPLEMENTADO | Falha ao abrir um paciente aparece como erro de conexão, com nova tentativa — "não encontrado" só quando o banco respondeu sem o registro; falha nos totais do Financeiro aparece como "Indisponível", com "Recarregar totais". Avisos nos carregamentos auxiliares, erros de impressão explícitos e nova tentativa para configuração da clínica e histórico (paginado, sem limite de 1000 registros). Não registrar objetos de erro potencialmente sensíveis no console. |
 | Auditoria | IMPLEMENTADO | Alterações por trigger, lidas pelo Administrador com conteúdo clínico mascarado para quem não tem papel clínico (migração 36). Leitura no banco (migração 48): registros clínicos só são entregues pelas funções que registram o acesso antes — leitura direta pela API não devolve nada; exportações também registradas. Impressões são registradas pelo app, com fila de reenvio. Antecedentes do cadastro também só pela leitura registrada ("Viu os antecedentes"); busca e listas os trazem vazios (migração 57). Monitoramento operacional ainda planejado. |
@@ -137,12 +139,16 @@ esse estado pode induzir duplicação.
 - **IMPLEMENTADO:** fluxo migração versionada → local → homologação → produção.
   O script de produção faz ensaio, backup completo, aplica e roda a verificação
   P0. Produção em 01–42 com P0 OK (24/10/2026).
-- **IMPLEMENTADO:** dependências do frontend sem alertas conhecidos (`npm audit`
-  com 0 após a troca do Create React App pelo Vite, 24/10/2026).
+- **IMPLEMENTADO:** dependências que vão para o site sem alertas conhecidos
+  (`npm audit --omit=dev` com 0 em 13/12/2026, depois de corrigir 1 crítico e
+  3 altos). Restam 18 alertas moderados só nas ferramentas de teste (Jest),
+  que não vão para o site; acompanhar a próxima versão do Jest.
+- **IMPLEMENTADO:** páginas carregadas sob demanda: o pacote inicial caiu de
+  ~760 kB para ~217 kB; PDF (fontes) e planilhas só carregam quando usados.
 - **IMPLEMENTADO:** backup pontual e ensaio de restauração do schema/dados de
   produção, incluindo comparação dos registros clínicos. Isso não comprova
   uma política recorrente de backup nem recuperação dos serviços gerenciados.
-- **EM VALIDAÇÃO:** uso diário pela equipe nos fluxos reais.
+- **EM VALIDAÇÃO:** homologação com dados fictícios, pelo roteiro; uso real só depois da liberação.
 
 Evidências, commits, URLs e estado por ambiente estão em
 [ESTABILIZACAO.md](docs/ESTABILIZACAO.md). Procedimento operacional em
@@ -166,6 +172,9 @@ Evidências, commits, URLs e estado por ambiente estão em
 | PENDENTE | Homologação acompanhada com a equipe — roteiro em [ROTEIRO_HOMOLOGACAO.md](docs/ROTEIRO_HOMOLOGACAO.md). |
 | PENDENTE | Para uso comercial: um ambiente (projeto Supabase) por clínica enquanto não houver isolamento entre organizações; assinatura verificável (ICP-Brasil); exportação dos dados do paciente; suporte e contratos. |
 | PENDENTE | Proteção dos previews da Vercel (hoje abertos; usam só a homologação). |
+| PENDENTE | Plano da Vercel: o Hobby é só para uso pessoal não comercial; antes do piloto comercial, mudar para um plano que permita uso comercial. |
+| PENDENTE | Contrato e LGPD: clínica como controladora e fornecedor como operador; suporte, tratamento de incidentes, retenção e devolução dos dados ao fim do contrato. |
+| PENDENTE | Faturamento TISS: validar o XML no portal de uma operadora real; importar o demonstrativo XML quando houver um arquivo real. |
 
 ## Histórico documental
 
@@ -180,3 +189,4 @@ Evidências, commits, URLs e estado por ambiente estão em
 | 2.5 | 25/10/2026 | Convênios com dados da operadora e tabela própria importada de planilha; procedimento com código e tipo; repasse por profissional (consulta, exame, procedimento) definido pelo Administrador; relatório de produção individual e da clínica, com impressão (migração 50); importação do catálogo de procedimentos de planilha (51). |
 | 2.6 | 30/10/2026 | Recebimento do particular pela Recepção com desconto; glosa no convênio; repasse sobre o recebido; Financeiro em colunas com totais; visões do relatório de produção (migração 54). Antes: importação do catálogo de planilha, importação em lote e cobrança sempre gerada na assinatura (51–53). |
 | 2.7 | 11/11/2026 | Pendentes seguem a regra de repasse atual e mostram o previsto (55); reenviar convite (56); antecedentes só com registro de acesso (57). |
+| 2.8 | 13/12/2026 | Agenda do dia da clínica e Recepção unida à Agenda (58–63); faturamento TISS completo em homologação (64–68). Avaliação externa: estado corrigido (produção publicada sem uso real), dependências do site sem alertas, carregamento sob demanda, data de pagamento do convênio igual na guia e na cobrança, pendências de plano da Vercel e de contrato/LGPD. |

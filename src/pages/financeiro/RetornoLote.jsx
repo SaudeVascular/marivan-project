@@ -30,7 +30,7 @@ export function RetornoLote({ lote, onMudou }) {
     try {
       if (form.tipo === 'retorno') await comTimeout(guiasService.registrarRetorno(form.id, form));
       else if (form.tipo === 'recurso') await comTimeout(guiasService.registrarRecurso(form.id, form));
-      else await comTimeout(guiasService.resultadoRecurso(form.id, form.valorRecuperado));
+      else await comTimeout(guiasService.resultadoRecurso(form.id, form.valorRecuperado, form.dataPagamento));
       toast.success({ retorno: 'Retorno registrado.', recurso: 'Recurso registrado.', resultado: 'Resultado do recurso registrado.' }[form.tipo]);
       setForm(null);
       carregar();
@@ -83,6 +83,7 @@ export function RetornoLote({ lote, onMudou }) {
                       <div style={{ fontSize: '12px', color: '#6b7280' }}>
                         {dataBr(g.recursoData)}{g.recursoProtocolo && ` · protocolo ${g.recursoProtocolo}`}
                         {g.valorRecuperado != null && ` · recuperado ${formatarMoeda(g.valorRecuperado)}`}
+                        {g.recursoDataPagamento && ` em ${dataBr(g.recursoDataPagamento)}`}
                       </div>
                     </>
                   ) : <span style={{ color: '#9ca3af' }}>—</span>}
@@ -104,7 +105,7 @@ export function RetornoLote({ lote, onMudou }) {
                   )}
                   {g.recursoStatus === 'Em recurso' && (
                     <button type="button" style={botao} aria-label={`Resultado do recurso da guia ${g.numero}`}
-                      onClick={() => setForm({ id: g.id, tipo: 'resultado', valorRecuperado: g.valorGlosa.toFixed(2), glosa: g.valorGlosa })}>
+                      onClick={() => setForm({ id: g.id, tipo: 'resultado', valorRecuperado: g.valorGlosa.toFixed(2), glosa: g.valorGlosa, dataPagamento: dataLocalISO() })}>
                       Resultado do recurso
                     </button>
                   )}
@@ -149,9 +150,16 @@ export function RetornoLote({ lote, onMudou }) {
                         </>
                       )}
                       {form.tipo === 'resultado' && (
-                        <label style={rotulo}>Valor recuperado (0 = recurso negado; até {formatarMoeda(form.glosa)})<br />
-                          <input type="number" min="0" step="0.01" max={form.glosa} value={form.valorRecuperado} onChange={e => setForm(f => ({ ...f, valorRecuperado: e.target.value }))} style={{ ...campo, width: '120px' }} />
-                        </label>
+                        <>
+                          <label style={rotulo}>Valor recuperado (0 = recurso negado; até {formatarMoeda(form.glosa)})<br />
+                            <input type="number" min="0" step="0.01" max={form.glosa} value={form.valorRecuperado} onChange={e => setForm(f => ({ ...f, valorRecuperado: e.target.value }))} style={{ ...campo, width: '120px' }} />
+                          </label>
+                          {Number(form.valorRecuperado) > 0 && (
+                            <label style={rotulo}>Data em que a operadora pagou<br />
+                              <input type="date" value={form.dataPagamento} max={dataLocalISO()} onChange={e => setForm(f => ({ ...f, dataPagamento: e.target.value }))} style={campo} />
+                            </label>
+                          )}
+                        </>
                       )}
                       <button type="button" onClick={salvar} disabled={salvando}
                         style={{ padding: '6px 14px', backgroundColor: '#1d4ed8', color: 'white', border: 'none', borderRadius: '4px', fontWeight: 'bold', cursor: 'pointer' }}>

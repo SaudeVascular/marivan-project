@@ -5,9 +5,10 @@
 > contra execução acidental e nunca deve ser publicado.
 
 Sistema de prontuário eletrônico em nuvem para uso em clínica médica, com acesso por
-login, perfis de usuário (médico, enfermagem, recepção, administrador) e prontuário
-clínico completo (evoluções, receituários, atestados, relatórios, pedidos de exame,
-laudos).
+login, perfis de usuário (médico, enfermagem, psicologia, fisioterapia, recepção,
+financeiro e administrador), prontuário clínico completo (evoluções, receituários,
+atestados, relatórios, pedidos de exame, laudos), agenda, financeiro e faturamento
+de convênios no padrão TISS.
 
 > **Antes de mexer no código ou no banco, leia [`DOCUMENTO_MESTRE_PEP.md`](./DOCUMENTO_MESTRE_PEP.md).**
 > É a fonte de verdade sobre objetivo do sistema, perfis de usuário, regras de negócio,
@@ -15,9 +16,10 @@ laudos).
 
 ## Status
 
-Protótipo funcional em desenvolvimento, **ainda não liberado para dados reais de
-pacientes** — ver seção 7 do Documento Mestre. Use apenas dados fictícios ou
-anonimizados até a revisão de segurança ser concluída.
+Em homologação, **ainda não liberado para dados reais de pacientes**. A produção
+está publicada (migrações 01–42), mas sem uso real até a liberação do responsável
+clínico — ver "Estado" e "Pendências abertas" no Documento Mestre. Use apenas dados
+fictícios ou anonimizados.
 
 ## Stack
 

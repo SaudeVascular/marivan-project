@@ -95,6 +95,7 @@ export const guiasService = {
       valorPago: num(g.valor_pago), valorGlosa: num(g.valor_glosa), codigoGlosa: g.codigo_glosa || '', motivoGlosa: g.motivo_glosa || '',
       dataPagamento: g.data_pagamento || '', recursoStatus: g.recurso_status || '', recursoData: g.recurso_data || '',
       recursoProtocolo: g.recurso_protocolo || '', recursoJustificativa: g.recurso_justificativa || '', valorRecuperado: num(g.valor_recuperado),
+      recursoDataPagamento: g.recurso_data_pagamento || '',
     }));
   },
 
@@ -113,8 +114,11 @@ export const guiasService = {
     if (error) throw error;
   },
 
-  async resultadoRecurso(guiaId, valorRecuperado) {
-    const { error } = await supabase.rpc('resultado_recurso_glosa', { p_guia_id: guiaId, p_valor_recuperado: Number(valorRecuperado) });
+  // Data em que a operadora pagou o recuperado (migração 68).
+  async resultadoRecurso(guiaId, valorRecuperado, dataPagamento) {
+    const { error } = await supabase.rpc('resultado_recurso_glosa', {
+      p_guia_id: guiaId, p_valor_recuperado: Number(valorRecuperado), p_data_pagamento: dataPagamento || null,
+    });
     if (error) throw error;
   },
 

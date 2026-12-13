@@ -82,12 +82,13 @@ test('cache já carregado não sobrevive à troca de identidade', async () => {
   expect(screen.getByTestId('cache')).toBeEmptyDOMElement();
 });
 
-test('ativar conta: encerrar a sessão do convite não recria a tela (a confirmação não se perde)', () => {
+test('ativar conta: encerrar a sessão do convite não recria a tela (a confirmação não se perde)', async () => {
   mockMontagensAtivacao.total = 0;
   useAuth.mockReturnValue({ user: { id: 'convidado' }, funcao: 'Psicólogo(a)' });
   const tela = () => <MemoryRouter initialEntries={['/ativar-conta']}><ConteudoDaSessao /></MemoryRouter>;
   const { rerender } = render(tela());
-  expect(screen.getByText('Tela de ativação')).toBeInTheDocument();
+  // As páginas carregam sob demanda (React.lazy): espera a tela aparecer.
+  expect(await screen.findByText('Tela de ativação')).toBeInTheDocument();
   // updatePassword grava a senha e faz signOut global: o usuário vira null.
   useAuth.mockReturnValue({ user: null, funcao: null });
   rerender(tela());

@@ -22,37 +22,37 @@ import {
   SomenteProducao,
   SomenteEnfermagem,
 } from './components/guards';
-import { PacientesPage } from './pages/pacientes/PacientesPage';
-import { ProntuarioPage } from './pages/pacientes/ProntuarioPage';
-import { SinaisVitaisPage, EnfermagemPage } from './pages/enfermagem/EnfermagemPages';
-import {
-  AtestadoPage,
-  ReceituarioPage,
-  RelatorioPage,
-  ImprimirAtendimentoPage,
-  LaudoPage,
-  PedidoExamesPage,
-  DocumentoPage,
-} from './pages/documentos/DocumentosPages';
-import { AgendaPage } from './pages/agenda/AgendaPages';
-import {
-  FinanceiroPage,
-  ImprimirReciboPage,
-} from './pages/financeiro/FinanceiroPages';
-import { ConveniosTabelasPage } from './pages/financeiro/ConveniosPage';
-import { ProducaoPage } from './pages/financeiro/ProducaoPage';
-import { GuiasPage } from './pages/financeiro/GuiasPage';
-import {
-  PainelAdministrativoPage,
-  UsuariosPage,
-  AuditoriaPage,
-  ConfiguracoesClinicaPage,
-  FiliaisPage,
-  CatalogoExamesPage,
-} from './pages/administracao/AdministracaoPages';
-import { RedefinirSenhaPage } from './pages/auth/RedefinirSenhaPage';
-import { AtivarContaPage } from './pages/auth/AtivarContaPage';
-import { MinhaContaPage } from './pages/auth/MinhaContaPage';
+// Cada página carrega só quando é aberta: o primeiro acesso baixa o
+// login e a moldura, não o sistema inteiro (aviso de tamanho no build).
+const pagina = (importar, nome) => React.lazy(() => importar().then(m => ({ default: m[nome] })));
+const PacientesPage = pagina(() => import('./pages/pacientes/PacientesPage'), 'PacientesPage');
+const ProntuarioPage = pagina(() => import('./pages/pacientes/ProntuarioPage'), 'ProntuarioPage');
+const SinaisVitaisPage = pagina(() => import('./pages/enfermagem/EnfermagemPages'), 'SinaisVitaisPage');
+const EnfermagemPage = pagina(() => import('./pages/enfermagem/EnfermagemPages'), 'EnfermagemPage');
+const documentos = () => import('./pages/documentos/DocumentosPages');
+const AtestadoPage = pagina(documentos, 'AtestadoPage');
+const ReceituarioPage = pagina(documentos, 'ReceituarioPage');
+const RelatorioPage = pagina(documentos, 'RelatorioPage');
+const ImprimirAtendimentoPage = pagina(documentos, 'ImprimirAtendimentoPage');
+const LaudoPage = pagina(documentos, 'LaudoPage');
+const PedidoExamesPage = pagina(documentos, 'PedidoExamesPage');
+const DocumentoPage = pagina(documentos, 'DocumentoPage');
+const AgendaPage = pagina(() => import('./pages/agenda/AgendaPages'), 'AgendaPage');
+const FinanceiroPage = pagina(() => import('./pages/financeiro/FinanceiroPages'), 'FinanceiroPage');
+const ImprimirReciboPage = pagina(() => import('./pages/financeiro/FinanceiroPages'), 'ImprimirReciboPage');
+const ConveniosTabelasPage = pagina(() => import('./pages/financeiro/ConveniosPage'), 'ConveniosTabelasPage');
+const ProducaoPage = pagina(() => import('./pages/financeiro/ProducaoPage'), 'ProducaoPage');
+const GuiasPage = pagina(() => import('./pages/financeiro/GuiasPage'), 'GuiasPage');
+const administracao = () => import('./pages/administracao/AdministracaoPages');
+const PainelAdministrativoPage = pagina(administracao, 'PainelAdministrativoPage');
+const UsuariosPage = pagina(administracao, 'UsuariosPage');
+const AuditoriaPage = pagina(administracao, 'AuditoriaPage');
+const ConfiguracoesClinicaPage = pagina(administracao, 'ConfiguracoesClinicaPage');
+const FiliaisPage = pagina(administracao, 'FiliaisPage');
+const CatalogoExamesPage = pagina(administracao, 'CatalogoExamesPage');
+const RedefinirSenhaPage = pagina(() => import('./pages/auth/RedefinirSenhaPage'), 'RedefinirSenhaPage');
+const AtivarContaPage = pagina(() => import('./pages/auth/AtivarContaPage'), 'AtivarContaPage');
+const MinhaContaPage = pagina(() => import('./pages/auth/MinhaContaPage'), 'MinhaContaPage');
 
 // Ao entrar: Recepção e Médico começam pela Agenda; os demais, por Pacientes.
 const FUNCOES_QUE_COMECAM_NA_AGENDA = ['Médico', 'Recepcionista'];
@@ -81,6 +81,7 @@ function AppContent() {
 
   return (
     <PacientesCacheContext.Provider value={cachePacientes}>
+    <React.Suspense fallback={<p style={{ padding: '20px', color: '#666' }}>Carregando...</p>}>
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/ativar-conta" element={<AtivarContaPage />} />
@@ -333,6 +334,7 @@ function AppContent() {
         }
       />
     </Routes>
+    </React.Suspense>
     </PacientesCacheContext.Provider>
   );
 }
