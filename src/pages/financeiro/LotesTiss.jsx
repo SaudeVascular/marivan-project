@@ -4,6 +4,7 @@ import { guiasService } from '../../services/guias.service';
 import { comTimeout } from '../../utils/comTimeout';
 import { dataLocalISO, formatarMoeda } from '../../utils/formatters';
 import { montarLoteTiss, paraBytesLatin1 } from '../../utils/tiss/loteTiss';
+import { RetornoLote } from './RetornoLote';
 
 // Lotes de guias (migração 66): baixar o XML TISS para enviar no portal da
 // operadora, registrar o protocolo do envio ou cancelar (as guias voltam).
@@ -32,6 +33,7 @@ export function LotesTiss({ lotes, nomeConvenio, onMudou }) {
   const toast = useToast();
   const [enviando, setEnviando] = React.useState(null); // { id, protocolo, dataEnvio }
   const [ocupado, setOcupado] = React.useState(null);
+  const [retornoAberto, setRetornoAberto] = React.useState(null);
 
   const baixar = async (lote) => {
     setOcupado(lote.id);
@@ -93,8 +95,8 @@ export function LotesTiss({ lotes, nomeConvenio, onMudou }) {
                 <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap' }}>{formatarMoeda(l.valorTotal)}</td>
                 <td style={{ ...td, whiteSpace: 'nowrap' }}>{dataHoraBr(l.criadoEm)}</td>
                 <td style={td}>
-                  {l.status === 'Enviado'
-                    ? <><strong style={{ color: '#166534' }}>✓ Enviado</strong><div style={{ fontSize: '12px', color: '#6b7280' }}>protocolo {l.protocolo} · {dataBr(l.dataEnvio)}</div></>
+                  {['Enviado', 'Concluído'].includes(l.status)
+                    ? <><strong style={{ color: '#166534' }}>{l.status === 'Concluído' ? '✓ Concluído (retorno completo)' : '✓ Enviado — aguardando retorno'}</strong><div style={{ fontSize: '12px', color: '#6b7280' }}>protocolo {l.protocolo} · {dataBr(l.dataEnvio)}</div></>
                     : l.status === 'Gerado' ? <strong style={{ color: '#1d4ed8' }}>Gerado — falta enviar</strong> : 'Cancelado'}
                 </td>
                 <td style={td}>
@@ -103,6 +105,13 @@ export function LotesTiss({ lotes, nomeConvenio, onMudou }) {
                       <button type="button" style={{ ...botao, backgroundColor: '#eff6ff', borderColor: '#93c5fd', color: '#1d4ed8', fontWeight: 'bold' }}
                         disabled={ocupado === l.id} onClick={() => baixar(l)} aria-label={`Baixar XML do lote ${l.numero}`}>
                         ⬇ Baixar XML
+                      </button>
+                    )}
+                    {['Enviado', 'Concluído'].includes(l.status) && (
+                      <button type="button" style={{ ...botao, backgroundColor: '#f0fdf4', borderColor: '#86efac', color: '#166534', fontWeight: 'bold' }}
+                        aria-expanded={retornoAberto === l.id} aria-label={`Retorno do lote ${l.numero}`}
+                        onClick={() => setRetornoAberto(r => (r === l.id ? null : l.id))}>
+                        {retornoAberto === l.id ? 'Fechar retorno' : 'Retorno e glosas'}
                       </button>
                     )}
                     {l.status === 'Gerado' && (
@@ -119,6 +128,13 @@ export function LotesTiss({ lotes, nomeConvenio, onMudou }) {
                   </div>
                 </td>
               </tr>
+              {retornoAberto === l.id && (
+                <tr>
+                  <td colSpan={8} style={{ ...td, backgroundColor: '#f9fafb' }}>
+                    <RetornoLote lote={l} onMudou={onMudou} />
+                  </td>
+                </tr>
+              )}
               {enviando?.id === l.id && (
                 <tr>
                   <td colSpan={8} style={{ ...td, backgroundColor: '#f0fdf4' }}>

@@ -84,6 +84,40 @@ export const guiasService = {
     if (error) throw error;
   },
 
+  // Retorno da operadora e recurso de glosa (migração 67).
+  async guiasDoLote(loteId) {
+    const { data, error } = await supabase.rpc('guias_do_lote', { p_lote_id: loteId });
+    if (error) throw error;
+    const num = (v) => (v == null ? null : Number(v));
+    return (data || []).map(g => ({
+      id: g.id, numero: g.numero_guia_prestador, tipo: g.tipo, status: g.status, data: g.data_atendimento, valor: Number(g.valor) || 0,
+      paciente: g.paciente_nome || '', procedimento: g.procedimento_nome || '', codigo: g.procedimento_codigo || '',
+      valorPago: num(g.valor_pago), valorGlosa: num(g.valor_glosa), codigoGlosa: g.codigo_glosa || '', motivoGlosa: g.motivo_glosa || '',
+      dataPagamento: g.data_pagamento || '', recursoStatus: g.recurso_status || '', recursoData: g.recurso_data || '',
+      recursoProtocolo: g.recurso_protocolo || '', recursoJustificativa: g.recurso_justificativa || '', valorRecuperado: num(g.valor_recuperado),
+    }));
+  },
+
+  async registrarRetorno(guiaId, { valorPago, dataPagamento, codigoGlosa, motivoGlosa }) {
+    const { error } = await supabase.rpc('registrar_retorno_guia', {
+      p_guia_id: guiaId, p_valor_pago: Number(valorPago), p_data_pagamento: dataPagamento,
+      p_codigo_glosa: codigoGlosa || null, p_motivo_glosa: motivoGlosa || null,
+    });
+    if (error) throw error;
+  },
+
+  async registrarRecurso(guiaId, { data, protocolo, justificativa }) {
+    const { error } = await supabase.rpc('registrar_recurso_glosa', {
+      p_guia_id: guiaId, p_data: data, p_protocolo: protocolo || null, p_justificativa: justificativa,
+    });
+    if (error) throw error;
+  },
+
+  async resultadoRecurso(guiaId, valorRecuperado) {
+    const { error } = await supabase.rpc('resultado_recurso_glosa', { p_guia_id: guiaId, p_valor_recuperado: Number(valorRecuperado) });
+    if (error) throw error;
+  },
+
   async marcarEnviado(id, { protocolo, dataEnvio }) {
     const { error } = await supabase.rpc('marcar_lote_enviado', { p_lote_id: id, p_protocolo: protocolo, p_data_envio: dataEnvio });
     if (error) throw error;

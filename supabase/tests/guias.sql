@@ -2,6 +2,7 @@
 -- Migração 65: guia nasce com a cobrança de convênio, com a autorização do
 -- agendamento, e lista o que falta para ser faturada.
 -- Migração 66: lotes de guias prontas (um convênio, um tipo).
+-- Migração 67: retorno da operadora, glosa e recurso.
 BEGIN;
 SELECT set_config('pep.leitura_clinica', 'sim', true);
 INSERT INTO auth.users (id, email) VALUES
@@ -15,12 +16,14 @@ UPDATE public.perfis SET ativo = true, funcao = 'Financeiro', nome = 'Financeiro
 SET LOCAL session_replication_role = origin;
 INSERT INTO public.convenios (id, nome, registro_ans) VALUES ('e1000000-0000-4000-8000-000000000030', 'Convênio GU', '123456');
 INSERT INTO public.procedimentos (id, nome, tipo, codigo, exige_autorizacao) VALUES
- ('e1000000-0000-4000-8000-000000000040', 'Consulta GU', 'Consulta', '10101012', false),
+ ('e1000000-0000-4000-8000-000000000040', 'Consulta GU', 'Consulta', '90000001', false),
  ('e1000000-0000-4000-8000-000000000041', 'Ecocardiograma GU', 'Exame', NULL, true);
 INSERT INTO public.convenio_valores (convenio_id, procedimento_id, valor) VALUES
  ('e1000000-0000-4000-8000-000000000030', 'e1000000-0000-4000-8000-000000000040', 150),
  ('e1000000-0000-4000-8000-000000000030', 'e1000000-0000-4000-8000-000000000041', 400);
 INSERT INTO public.pacientes (id, nome, convenio_id) VALUES ('e1000000-0000-4000-8000-000000000010', 'Paciente GU', 'e1000000-0000-4000-8000-000000000030');
+-- Começa sem CNES (outro teste pode ter deixado um); tudo é desfeito no fim.
+UPDATE public.configuracoes_clinica SET cnes = NULL;
 
 CREATE FUNCTION pg_temp.assert_ok(ok BOOLEAN, mensagem TEXT) RETURNS VOID LANGUAGE plpgsql AS $$
 BEGIN IF ok IS DISTINCT FROM true THEN RAISE EXCEPTION 'FALHOU: %', mensagem; END IF; END;
@@ -69,7 +72,7 @@ BEGIN
     'Código da clínica no convênio', 'Versão TISS do convênio', 'CNES da clínica'] AND NOT g.pendencias @> ARRAY['Senha de autorização'],
     format('pendências do eco: %s', g.pendencias));
   SELECT * INTO g FROM public.guias_do_periodo(hoje, hoje) WHERE procedimento_nome = 'Consulta GU';
-  PERFORM pg_temp.assert_ok(g.tipo = 'Consulta' AND g.procedimento_codigo = '10101012' AND NOT g.pendencias @> ARRAY['Código do procedimento (TUSS)'],
+  PERFORM pg_temp.assert_ok(g.tipo = 'Consulta' AND g.procedimento_codigo = '90000001' AND NOT g.pendencias @> ARRAY['Código do procedimento (TUSS)'],
     'consulta vira Guia de Consulta com o código');
 
   -- Completar os cadastros zera as pendências da consulta.
@@ -107,7 +110,7 @@ BEGIN
   PERFORM pg_temp.assert_ok(pg_temp.erro(format('SELECT public.criar_lote(%L, %L, ARRAY[%L]::uuid[])', conv, 'Consulta', g.id)) = '22023', 'guia não entra em dois lotes');
   dados := public.dados_lote_tiss(lote.id);
   PERFORM pg_temp.assert_ok(dados->>'numero' = lote.numero AND dados->'convenio'->>'codigoPrestador' = 'PREST9' AND dados->'clinica'->>'cnes' = '1234567'
-    AND dados->'guias'->0->>'carteirinha' = 'CART1' AND dados->'guias'->0->'procedimento'->>'codigo' = '10101012'
+    AND dados->'guias'->0->>'carteirinha' = 'CART1' AND dados->'guias'->0->'procedimento'->>'codigo' = '90000001'
     AND dados->'guias'->0->'profissional'->>'cbo' = '225120', format('dados do XML: %s', dados));
 
   -- Cancelar devolve as guias; enviar registra o protocolo e fecha o lote.
@@ -120,9 +123,28 @@ BEGIN
     AND (SELECT status FROM public.guias WHERE id = g.id) = 'Enviada', 'enviado com protocolo');
   PERFORM pg_temp.assert_ok(pg_temp.erro(format('SELECT public.cancelar_lote(%L)', lote.id)) = '22023', 'lote enviado não se cancela');
 
-  -- Cobrança cancelada cancela a guia aberta (a enviada fica como está).
-  UPDATE public.cobrancas SET status = 'Cancelado' WHERE agendamento_id = ag_cons;
-  PERFORM pg_temp.assert_ok((SELECT status FROM public.guias WHERE id = g.id) = 'Enviada', 'guia enviada não muda com a cobrança');
+  -- Retorno: pagou 120 de 150, glosa de 30 com código; a cobrança acompanha.
+  PERFORM pg_temp.assert_ok(pg_temp.erro(format('SELECT public.registrar_retorno_guia(%L, 120, %L, NULL, NULL)', g.id, hoje)) = '22023', 'glosa sem motivo');
+  PERFORM pg_temp.assert_ok(pg_temp.erro(format('SELECT public.registrar_retorno_guia(%L, 151, %L, NULL, NULL)', g.id, hoje)) = '22023', 'pago acima do valor');
+  PERFORM public.registrar_retorno_guia(g.id, 120, hoje - 1, '1801', 'Procedimento inválido');
+  PERFORM pg_temp.assert_ok((SELECT status = 'Paga com glosa' AND valor_pago = 120 AND valor_glosa = 30 AND codigo_glosa = '1801' FROM public.guias WHERE id = g.id),
+    'guia paga com glosa');
+  PERFORM pg_temp.assert_ok((SELECT status = 'Pago' AND valor_glosa = 30 AND forma_pagamento = 'Convênio' FROM public.cobrancas WHERE agendamento_id = ag_cons),
+    'cobrança paga com a glosa');
+  PERFORM pg_temp.assert_ok((SELECT status FROM public.lotes WHERE id = lote.id) = 'Concluído', 'lote com todas as guias respondidas fica concluído');
+  PERFORM pg_temp.assert_ok(pg_temp.erro(format('SELECT public.registrar_retorno_guia(%L, 150, %L, NULL, NULL)', g.id, hoje)) = '22023', 'retorno só uma vez');
+
+  -- Recurso: aceito em parte (20 de 30), depois o resto não entra mais.
+  PERFORM pg_temp.assert_ok(pg_temp.erro(format('SELECT public.resultado_recurso_glosa(%L, 10)', g.id)) = '22023', 'resultado sem recurso aberto');
+  PERFORM public.registrar_recurso_glosa(g.id, hoje, 'REC-1', 'Código e procedimento conferem com a autorização.');
+  PERFORM pg_temp.assert_ok(pg_temp.erro(format('SELECT public.resultado_recurso_glosa(%L, 31)', g.id)) = '22023', 'recuperado acima da glosa');
+  PERFORM public.resultado_recurso_glosa(g.id, 20);
+  PERFORM pg_temp.assert_ok((SELECT recurso_status = 'Aceito em parte' AND valor_pago = 140 AND status = 'Paga com glosa' FROM public.guias WHERE id = g.id),
+    'recurso aceito em parte');
+  PERFORM pg_temp.assert_ok((SELECT valor_glosa FROM public.cobrancas WHERE agendamento_id = ag_cons) = 10, 'cobrança fica só com a glosa que restou');
+  PERFORM pg_temp.assert_ok(pg_temp.erro(format('SELECT public.registrar_recurso_glosa(%L, %L, NULL, %L)', g.id, hoje, 'de novo')) = '22023', 'um recurso por guia');
+  PERFORM pg_temp.assert_ok((SELECT count(*) FROM public.guias_do_lote(lote.id)) = 1, 'guias do lote');
+
   UPDATE public.cobrancas SET status = 'Cancelado' WHERE agendamento_id = ag_eco;
   PERFORM pg_temp.assert_ok((SELECT status FROM public.guias WHERE agendamento_id = ag_eco) = 'Cancelada', 'cobrança cancelada cancela a guia');
   PERFORM pg_temp.assert_ok(pg_temp.erro(format('UPDATE public.guias SET senha_autorizacao = %L WHERE agendamento_id = %L', 'X', ag_eco)) = '22023', 'guia cancelada não se altera');

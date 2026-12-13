@@ -234,6 +234,7 @@ export function GuiasPage() {
                             {g.status === 'Cancelada' ? <span style={{ color: '#6b7280' }}>Cancelada</span>
                               : g.status === 'Em lote' ? <span style={{ color: '#1d4ed8', fontWeight: 'bold' }}>📦 No lote {g.loteNumero}</span>
                               : g.status === 'Enviada' ? <span style={{ color: '#166534', fontWeight: 'bold' }}>✓ Enviada (lote {g.loteNumero})</span>
+                              : ['Paga', 'Paga com glosa', 'Glosada'].includes(g.status) ? <span style={{ color: g.status === 'Paga' ? '#166534' : '#b91c1c', fontWeight: 'bold' }}>{g.status} (lote {g.loteNumero})</span>
                               : g.pendencias.length === 0 ? <strong style={{ color: '#166534' }}>✓ Pronta</strong>
                                 : (
                                   <div style={{ color: '#92400e' }}>

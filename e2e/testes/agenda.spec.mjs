@@ -540,10 +540,39 @@ test('lote TISS: o Financeiro junta a guia pronta num lote, baixa o XML (válido
     await expect(lote).toContainText('✓ Enviado');
     await expect(lote).toContainText('protocolo PROT-E2E-1');
     expect(sql(`SELECT status FROM public.guias WHERE paciente_id = '${a}'`)).toBe('Enviada');
+
+    // Retorno: a operadora pagou R$ 150 de R$ 180 e glosou R$ 30.
+    await lote.getByRole('button', { name: /^Retorno do lote/ }).click();
+    const retorno = page.getByRole('region', { name: `Retorno do lote ${numero}` });
+    await retorno.getByRole('button', { name: /Registrar retorno da guia/ }).click();
+    const form = retorno.getByRole('region', { name: /Formulário da guia/ });
+    await form.getByLabel('Valor pago pela operadora').fill('150');
+    await expect(form).toContainText('Glosa: R$ 30,00');
+    await form.getByRole('button', { name: 'Salvar' }).click();
+    await expect(page.getByText('Houve glosa: informe o código ou o motivo')).toBeVisible();
+    await form.getByLabel('Código da glosa').fill('1801');
+    await form.getByLabel('Motivo da glosa').fill('Procedimento inválido');
+    await form.getByRole('button', { name: 'Salvar' }).click();
+    await expect(retorno).toContainText('Paga com glosa');
+    await expect(retorno).toContainText('glosa R$ 30,00 · cód. 1801 · Procedimento inválido');
+    await expect(lote).toContainText('Concluído');
+    expect(sql(`SELECT status || ' ' || valor_glosa FROM public.cobrancas WHERE paciente_id = '${a}'`)).toBe('Pago 30.00');
+
+    // Recurso aceito: recupera os R$ 30.
+    await retorno.getByRole('button', { name: /Recorrer da glosa/ }).click();
+    await retorno.getByLabel('Justificativa *').fill('Código e procedimento conferem com a autorização.');
+    await retorno.getByRole('button', { name: 'Salvar' }).click();
+    await expect(retorno).toContainText('Em recurso');
+    await retorno.getByRole('button', { name: /Resultado do recurso/ }).click();
+    await retorno.getByRole('button', { name: 'Salvar' }).click();
+    await expect(retorno).toContainText('Aceito');
+    expect(sql(`SELECT status || ' ' || valor_glosa FROM public.cobrancas WHERE paciente_id = '${a}'`)).toBe('Pago 0.00');
+    expect(sql(`SELECT status || ' ' || valor_pago FROM public.guias WHERE paciente_id = '${a}'`)).toBe('Paga 180.00');
   } finally {
     const [ans, prest, versao] = antes.split('|');
     sql(`UPDATE public.convenios SET registro_ans = ${ans ? `'${ans}'` : 'NULL'}, codigo_prestador = ${prest ? `'${prest}'` : 'NULL'}, versao_tiss = ${versao ? `'${versao}'` : 'NULL'} WHERE id = '${conv}';
-         UPDATE public.pacientes SET carteirinha_numero = NULL, carteirinha_validade = NULL WHERE id = '${a}'`);
+         UPDATE public.pacientes SET carteirinha_numero = NULL, carteirinha_validade = NULL WHERE id = '${a}';
+         UPDATE public.procedimentos SET codigo = NULL WHERE nome = 'E2E Consulta'`);
     limparAtendimentos(a);
   }
 });
