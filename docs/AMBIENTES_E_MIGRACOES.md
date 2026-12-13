@@ -98,14 +98,17 @@ npm run db:staging:reset
 Esse comando é destrutivo e só pode ser usado na homologação configurada no script.
 
 Depois do reset, configure o frontend local em `.env.development.local` e crie
-as quatro contas fictícias de teste com:
+as cinco contas fictícias de teste com:
 
 ```bash
 npm run db:staging:users
 ```
 
 O provisionador recusa produção, pede a senha do banco de forma oculta e mostra
-novas senhas descartáveis para Administrador, Médico, Enfermagem e Recepção.
+novas senhas descartáveis para Administrador, Médico, Enfermagem, Recepção e
+Financeiro (faturamento). Para criar ou renovar só algumas, sem trocar a senha
+das outras: `SOMENTE_CONTAS=financeiro npm run db:staging:users` (chaves:
+admin, medico, enfermagem, recepcao, financeiro).
 
 Primeiro visualize o que seria aplicado:
 

@@ -25,12 +25,22 @@ const supabase = createClient(`https://${projectRef}.supabase.co`, serviceKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 
-const contas = [
-  { email: 'pep.admin@example.com', nome: 'Administrador Homologação', funcao: 'Administrador' },
-  { email: 'pep.medico@example.com', nome: 'Médico Homologação', funcao: 'Médico' },
-  { email: 'pep.enfermagem@example.com', nome: 'Enfermagem Homologação', funcao: 'Enfermeiro(a)' },
-  { email: 'pep.recepcao@example.com', nome: 'Recepção Homologação', funcao: 'Recepcionista' },
+const todasAsContas = [
+  { chave: 'admin', email: 'pep.admin@example.com', nome: 'Administrador Homologação', funcao: 'Administrador' },
+  { chave: 'medico', email: 'pep.medico@example.com', nome: 'Médico Homologação', funcao: 'Médico' },
+  { chave: 'enfermagem', email: 'pep.enfermagem@example.com', nome: 'Enfermagem Homologação', funcao: 'Enfermeiro(a)' },
+  { chave: 'recepcao', email: 'pep.recepcao@example.com', nome: 'Recepção Homologação', funcao: 'Recepcionista' },
+  { chave: 'financeiro', email: 'pep.financeiro@example.com', nome: 'Financeiro Homologação', funcao: 'Financeiro' },
 ];
+
+// SOMENTE_CONTAS=financeiro (ou "medico,recepcao"): cria/renova só essas,
+// sem trocar a senha das demais.
+const somente = (process.env.SOMENTE_CONTAS || '').split(',').map((c) => c.trim()).filter(Boolean);
+const desconhecidas = somente.filter((c) => !todasAsContas.some((conta) => conta.chave === c));
+if (desconhecidas.length) {
+  throw new Error(`Conta desconhecida em SOMENTE_CONTAS: ${desconhecidas.join(', ')}. Use: ${todasAsContas.map((c) => c.chave).join(', ')}.`);
+}
+const contas = somente.length ? todasAsContas.filter((conta) => somente.includes(conta.chave)) : todasAsContas;
 
 const { data: listagem, error: erroListagem } = await supabase.auth.admin.listUsers({
   page: 1,
