@@ -1,4 +1,4 @@
-import { conflito, montarHorarios, proximoLivre } from './horariosAgenda';
+import { bloqueioNoHorario, bloqueiosDoDia, conflito, horariosDoDia, montarHorarios, proximoLivre } from './horariosAgenda';
 
 const ag = (hora, duracaoMin = 30, nome = 'X') => ({ hora: hora + ':00', duracaoMin, nome });
 
@@ -51,4 +51,23 @@ test('próximo horário livre: pula o que passou, os dias sem atendimento e os l
   expect(proximoLivre('2026-12-08', 30, opcoes, '08:30')).toEqual({ data: '2026-12-15', hora: '08:00' });
   // Sem cadastro: janela padrão; hoje às 10h, a primeira vaga é 10:00.
   expect(proximoLivre('2026-11-30', 1, { agendamentos: [], duracao: 30, hoje: '2026-11-30', agoraMin: 10 * 60 })).toEqual({ data: '2026-11-30', hora: '10:00' });
+});
+
+test('bloqueios (migração 71): horário bloqueado não é vaga; dia inteiro bloqueia tudo', () => {
+  const bloqueios = [
+    { dataInicio: '2027-03-10', dataFim: '2027-03-10', horaInicio: '14:00', horaFim: '16:00', motivo: 'Reunião' },
+    { dataInicio: '2027-03-15', dataFim: '2027-03-19', horaInicio: '', horaFim: '', motivo: 'Férias' },
+  ];
+  const opcoes = { agendamentos: [], periodos: [], duracao: 30, hoje: '2027-01-01', agoraMin: 0, bloqueios };
+  const dia = horariosDoDia('2027-03-10', opcoes);
+  expect(dia.find(h => h.hora === '13:30')).toMatchObject({ livre: true, bloqueio: null });
+  expect(dia.find(h => h.hora === '14:00')).toMatchObject({ livre: false, bloqueio: expect.objectContaining({ motivo: 'Reunião' }) });
+  expect(dia.find(h => h.hora === '15:30').livre).toBe(false);
+  expect(dia.find(h => h.hora === '16:00').livre).toBe(true);
+  expect(horariosDoDia('2027-03-17', opcoes).every(h => !h.livre)).toBe(true);
+  expect(bloqueioNoHorario(bloqueios, '2027-03-10', '13:45', 30)).toMatchObject({ motivo: 'Reunião' });
+  expect(bloqueioNoHorario(bloqueios, '2027-03-10', '13:30', 30)).toBeNull();
+  expect(bloqueiosDoDia(bloqueios, '2027-03-19')[0]).toMatchObject({ diaInteiro: true, motivo: 'Férias' });
+  // "Próximo horário livre" pula os dias bloqueados.
+  expect(proximoLivre('2027-03-15', 10, { ...opcoes, hoje: '2027-01-01' })).toEqual({ data: '2027-03-20', hora: '07:00' });
 });

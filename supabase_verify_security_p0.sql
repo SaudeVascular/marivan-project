@@ -127,6 +127,12 @@ BEGIN
      OR has_function_privilege('anon', 'public.atualizar_carteirinha(uuid,integer,text,date)', 'EXECUTE') THEN
     RAISE EXCEPTION 'P0 inseguro: correção da carteirinha ausente ou aberta a anon (aplique a migração 69)';
   END IF;
+  IF to_regclass('public.agenda_bloqueios') IS NULL
+     OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid = 'public.agenda_bloqueios'::regclass)
+     OR has_table_privilege('anon', 'public.agenda_bloqueios', 'SELECT')
+     OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_recusar_horario_bloqueado' AND tgrelid = 'public.agendamentos'::regclass) THEN
+    RAISE EXCEPTION 'P0 inseguro: bloqueio de agenda ausente ou aberto a anon (aplique a migração 71)';
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_validar_agendamento' AND tgrelid = 'public.agendamentos'::regclass)
      OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_validar_cobranca' AND tgrelid = 'public.cobrancas'::regclass)
      OR NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'pacientes_operacao_id_key') THEN

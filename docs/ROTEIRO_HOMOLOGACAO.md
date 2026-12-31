@@ -92,6 +92,8 @@ Ferramentas do desenvolvedor → Rede → "Off-line".
 | 5.36 | Na guia glosada: "Recorrer da glosa" (justificativa) e depois "Resultado do recurso" | Recurso "Em recurso"; o resultado (aceito, em parte ou negado) devolve o valor recuperado à cobrança |
 | 5.37 | Entrar como Financeiro | Abre o Financeiro; o menu não tem Pacientes nem Agenda |
 | 5.38 | Como Financeiro, numa guia com "Nº da carteirinha do paciente" pendente → "corrigir" | Painel com número e validade; ao salvar, a pendência some e a guia mostra 💳 com o número |
+| 5.39 | Como Recepção, na Agenda: "🚫 Bloquear horários" → médico, amanhã, das 14:00 às 18:00, motivo "Congresso" (com um paciente já marcado às 15:00) | Avisa o paciente já marcado antes de bloquear; o dia mostra "Bloqueado 14:00–18:00" e o paciente com "horário bloqueado — remarcar"; no Novo agendamento, 14:00–17:30 aparecem bloqueados e não se escolhem |
+| 5.40 | Bloquear vários dias (férias, dia inteiro) e depois "Desbloquear" | Os dias ficam "bloq." no calendário do médico e "bloqueado" na grade; desbloqueado, as vagas voltam |
 
 ## 6. Backup e restauração (com quem administra a Supabase)
 

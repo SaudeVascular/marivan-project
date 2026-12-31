@@ -93,6 +93,8 @@ await executar(await readFile(new URL('../supabase/tests/pagamento_dividido.sql'
 console.log('OK: pagamento em mais de uma forma, somando o valor a pagar.');
 await executar(await readFile(new URL('../supabase/tests/guias.sql', import.meta.url), 'utf8'));
 console.log('OK: guias de convênio nascem com a cobrança, listam o que falta, entram em lotes e recebem o retorno.');
+await executar(await readFile(new URL('../supabase/tests/bloqueios_agenda.sql', import.meta.url), 'utf8'));
+console.log('OK: bloqueio de horários na agenda: Recepção bloqueia, o banco recusa agendar dentro.');
 try {
   await executar(`BEGIN;
     INSERT INTO auth.users(id, email) VALUES (${quote(autor)}, ${quote(`estabilidade-${autor}@example.invalid`)});

@@ -1,10 +1,11 @@
 import React from 'react';
 import { agendamentosService } from '../../services/agendamentos.service';
 import { horariosService, resumoHorarios } from '../../services/horarios.service';
+import { bloqueiosService, textoHorasBloqueio } from '../../services/bloqueios.service';
 import { usePacientesPorIds } from '../../hooks/usePacientesCache';
 import { useAtualizacaoAutomatica } from '../../hooks/useAtualizacaoAutomatica';
 import { dataLocalISO } from '../../utils/formatters';
-import { JANELA_PADRAO, diaDaSemana, horariosDoDia, paraMinutos, proximoLivre, somarDias } from '../../utils/horariosAgenda';
+import { JANELA_PADRAO, bloqueiosDoDia, diaDaSemana, horariosDoDia, paraMinutos, proximoLivre, somarDias } from '../../utils/horariosAgenda';
 import { CalendarioMes, rotuloDia, rotuloLongo, useMesDoCalendario } from './CalendarioMes';
 
 // "Próximo horário livre" procura até esta distância.
@@ -27,13 +28,16 @@ export function VagasProfissional({ medicoId, nomeProfissional, data, duracao, h
   const [estado, setEstado] = React.useState('carregando');
   // Horário de atendimento cadastrado (migração 58); vazio = janela padrão.
   const [periodos, setPeriodos] = React.useState([]);
+  // Bloqueios da agenda (migração 71): não são vagas.
+  const [bloqueios, setBloqueios] = React.useState([]);
   const [buscaLivre, setBuscaLivre] = React.useState({ procurando: false, aviso: '' });
 
   const carregar = React.useCallback(({ silencioso = false } = {}) => {
     if (!medicoId) return;
     if (!silencioso) setEstado('carregando');
-    Promise.all([agendamentosService.listarDoProfissional(medicoId, inicioGrade, fimGrade), horariosService.listar(medicoId)])
-      .then(([lista, horarios]) => { setAgendamentos(lista); setPeriodos(horarios); setEstado('pronto'); })
+    Promise.all([agendamentosService.listarDoProfissional(medicoId, inicioGrade, fimGrade), horariosService.listar(medicoId),
+      bloqueiosService.listar({ profissionalId: medicoId, de: inicioGrade, ate: fimGrade })])
+      .then(([lista, horarios, bloq]) => { setAgendamentos(lista); setPeriodos(horarios); setBloqueios(bloq); setEstado('pronto'); })
       .catch(() => { if (!silencioso) setEstado('erro'); });
   }, [medicoId, inicioGrade, fimGrade]);
   React.useEffect(() => { carregar(); }, [carregar]);
@@ -43,7 +47,8 @@ export function VagasProfissional({ medicoId, nomeProfissional, data, duracao, h
   const nomePaciente = (id) => (pacientes.find(p => p.id === id)?.nome || 'Paciente').split(' ')[0];
 
   const temHorario = periodos.length > 0;
-  const opcoes = { agendamentos, periodos, duracao, hoje, agoraMin: agoraEmMinutos() };
+  const opcoes = { agendamentos, periodos, duracao, hoje, agoraMin: agoraEmMinutos(), bloqueios };
+  const bloqueadoODia = (dia) => bloqueiosDoDia(bloqueios, dia).find(b => b.diaInteiro);
   const atendeNo = (dia) => !temHorario || periodos.some(p => p.diaSemana === diaDaSemana(dia));
   const horarios = data ? horariosDoDia(data, opcoes) : [];
   const livresNoDia = horarios.filter(h => h.livre).length;
@@ -53,6 +58,8 @@ export function VagasProfissional({ medicoId, nomeProfissional, data, duracao, h
     if (estado !== 'pronto') return { texto: '…', descricao: '', tom: 'inativo' };
     if (dia < hoje) return { texto: '', descricao: 'já passou', tom: 'inativo' };
     if (!atendeNo(dia)) return { texto: '', descricao: 'não atende', tom: 'inativo' };
+    const diaBloqueado = bloqueadoODia(dia);
+    if (diaBloqueado) return { texto: 'bloqueado', descricao: `bloqueado: ${diaBloqueado.motivo}`, tom: 'lotado' };
     const livres = horariosDoDia(dia, opcoes).filter(h => h.livre).length;
     const texto = livres ? `${livres} livre${livres === 1 ? '' : 's'}` : 'lotado';
     return { texto, descricao: texto, tom: livres ? 'livre' : 'lotado' };
@@ -63,9 +70,10 @@ export function VagasProfissional({ medicoId, nomeProfissional, data, duracao, h
     try {
       const de = data && data > hoje ? data : hoje;
       const ate = somarDias(de, DIAS_BUSCA - 1);
-      const [lista, horariosCadastrados] = await Promise.all([agendamentosService.listarDoProfissional(medicoId, de, ate), horariosService.listar(medicoId)]);
+      const [lista, horariosCadastrados, bloq] = await Promise.all([agendamentosService.listarDoProfissional(medicoId, de, ate), horariosService.listar(medicoId),
+        bloqueiosService.listar({ profissionalId: medicoId, de, ate })]);
       // A partir do dia escolhido, depois do horário já escolhido nele.
-      const achado = proximoLivre(de, DIAS_BUSCA, { ...opcoes, agendamentos: lista, periodos: horariosCadastrados }, de === data ? hora : null);
+      const achado = proximoLivre(de, DIAS_BUSCA, { ...opcoes, agendamentos: lista, periodos: horariosCadastrados, bloqueios: bloq }, de === data ? hora : null);
       if (achado) { onEscolherData(achado.data); onEscolherHora(achado.hora); setBuscaLivre({ procurando: false, aviso: '' }); }
       else setBuscaLivre({ procurando: false, aviso: `Nenhum horário livre nos próximos ${DIAS_BUSCA} dias.` });
     } catch {
@@ -97,7 +105,7 @@ export function VagasProfissional({ medicoId, nomeProfissional, data, duracao, h
       ) : (
         <div className="agenda-vagas">
           <CalendarioMes mes={mes} onMudarMes={setMes} data={data} onEscolher={onEscolherData} situacao={situacao}
-            legenda={[{ cor: '#166534', texto: 'com vagas' }, { cor: '#dc2626', texto: 'lotado' }, { cor: '#d1d5db', texto: 'não atende / passou' }]} />
+            legenda={[{ cor: '#166534', texto: 'com vagas' }, { cor: '#dc2626', texto: 'lotado / bloqueado' }, { cor: '#d1d5db', texto: 'não atende / passou' }]} />
 
           {/* Horários do dia escolhido */}
           <div style={{ minWidth: 0 }}>
@@ -113,6 +121,11 @@ export function VagasProfissional({ medicoId, nomeProfissional, data, duracao, h
                     </span>
                   )}
                 </div>
+                {estado === 'pronto' && bloqueiosDoDia(bloqueios, data).map(b => (
+                  <p key={b.original.id} style={{ margin: '0 0 6px', padding: '5px 9px', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: '6px', color: '#991b1b', fontSize: '14px' }}>
+                    🚫 Bloqueado {textoHorasBloqueio(b.original)} — {b.motivo}
+                  </p>
+                ))}
                 {estado === 'carregando' ? (
                   <p style={{ margin: 0, color: '#6b7280' }}>Carregando a agenda...</p>
                 ) : !atendeNo(data) ? (
@@ -120,7 +133,8 @@ export function VagasProfissional({ medicoId, nomeProfissional, data, duracao, h
                 ) : (
                   TURNOS.map((turno, i) => {
                     // Só o que aparece: livres e ocupados (os que já passaram somem).
-                    const doTurno = horarios.filter(h => (h.livre || h.ocupante) && paraMinutos(h.hora) >= (i ? TURNOS[i - 1].ate : 0) && paraMinutos(h.hora) < turno.ate);
+                    // Bloqueados também, para não parecer que o horário sumiu.
+                    const doTurno = horarios.filter(h => (h.livre || h.ocupante || (h.bloqueio && !h.passado)) && paraMinutos(h.hora) >= (i ? TURNOS[i - 1].ate : 0) && paraMinutos(h.hora) < turno.ate);
                     if (!doTurno.length) return null;
                     return (
                       <div key={turno.nome} style={{ marginBottom: '8px' }}>
@@ -133,6 +147,14 @@ export function VagasProfissional({ medicoId, nomeProfissional, data, duracao, h
                                 <span key={h.hora + h.ocupante.id} title={`${nomePaciente(h.ocupante.pacienteId)} · ${h.ocupante.status}`}
                                   style={{ padding: '5px 8px', borderRadius: '6px', fontSize: '13px', backgroundColor: '#f3f4f6', color: '#4b5563', border: '1px solid #e5e7eb' }}>
                                   <strong>{h.hora}</strong> · ocupado ({nomePaciente(h.ocupante.pacienteId)})
+                                </span>
+                              );
+                            }
+                            if (h.bloqueio && !h.passado) {
+                              return (
+                                <span key={h.hora} title={`Bloqueado: ${h.bloqueio.motivo}`}
+                                  style={{ padding: '5px 8px', borderRadius: '6px', fontSize: '13px', backgroundColor: '#fef2f2', color: '#991b1b', border: '1px dashed #fca5a5' }}>
+                                  <strong>{h.hora}</strong> · bloqueado
                                 </span>
                               );
                             }

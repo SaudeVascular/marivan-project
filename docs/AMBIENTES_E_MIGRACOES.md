@@ -129,8 +129,8 @@ e faça os testes de interface com dados fictícios.
 
 | Ambiente | Ref | Migrações | Verificação P0 |
 |---|---|---|---|
-| Homologação | `snhmydckyypgucwbsaus` | 01–63 confirmadas; 64–70 enviadas para aplicar | — (03/12; 63 aplicada pelo usuário) |
-| Produção | `vhaadfzdvhdztfrilohf` | 01–42 | OK (24/10); **43–70 pendentes** — aplicar logo depois de publicar o site (ver abaixo) |
+| Homologação | `snhmydckyypgucwbsaus` | 01–63 confirmadas; 64–71 enviadas para aplicar | — (03/12; 63 aplicada pelo usuário) |
+| Produção | `vhaadfzdvhdztfrilohf` | 01–42 | OK (24/10); **43–71 pendentes** — aplicar logo depois de publicar o site (ver abaixo) |
 
 A seção seguinte é histórica: a adoção na produção **já foi feita**, em
 23/10/2026, por `scripts/supabase-atualizar-producao.sh`. O diagnóstico
@@ -147,7 +147,7 @@ bash scripts/supabase-push-producao.sh                   # dry-run, para
 CONFIRMAR_PUSH=SIM bash scripts/supabase-push-producao.sh # backup, aplica, P0
 ```
 
-### Publicação de 43–70 (site e banco juntos)
+### Publicação de 43–71 (site e banco juntos)
 
 - 43: auditoria de acesso recusa registro de outro paciente;
 - 44: assinar exige nome, número do conselho e UF no perfil;
@@ -227,6 +227,9 @@ CONFIRMAR_PUSH=SIM bash scripts/supabase-push-producao.sh # backup, aplica, P0
 - 70: cobrança de guia em lote/enviada/respondida só muda pelo retorno e
   pelo recurso; o retorno substitui uma baixa manual feita antes, em vez de
   recusar.
+- 71: bloqueio de horários na agenda do profissional (um ou vários dias,
+  inteiros ou num intervalo, com motivo): Recepção e Administrador criam e
+  desbloqueiam; o banco recusa agendar, mudar ou remarcar para dentro.
 
 O site novo lê o histórico pela função da 48, e o antigo lê direto (e
 passaria a ver o histórico vazio depois da 48). Por isso, como na

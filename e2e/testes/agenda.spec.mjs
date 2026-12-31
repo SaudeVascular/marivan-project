@@ -607,3 +607,67 @@ test('Financeiro corrige a carteirinha na própria guia, sem abrir o cadastro do
     limparAtendimentos(b);
   }
 });
+
+test('Recepção bloqueia a tarde do médico: vagas somem, aviso dos já marcados, banco recusa e desbloquear libera', async ({ page }) => {
+  const a = idPaciente('E2E Paciente A');
+  const b = idPaciente('E2E Paciente B');
+  limparAtendimentos(a);
+  limparAtendimentos(b);
+  const medica = "(SELECT id FROM auth.users WHERE email = 'e2e-medico@example.invalid')";
+  sql(`DELETE FROM public.agenda_bloqueios WHERE profissional_id = ${medica}`);
+  const amanha = sql(`SELECT ((now() AT TIME ZONE 'America/Sao_Paulo')::date + 1)::text`);
+  const dia = `${amanha.slice(8, 10)}/${amanha.slice(5, 7)}`;
+  sql(`INSERT INTO public.agendamentos (paciente_id, medico_id, data, hora) SELECT '${a}', ${medica}, DATE '${amanha}', '15:00'`);
+  try {
+    await entrar(page, 'recepcao');
+    await page.getByRole('button', { name: '🚫 Bloquear horários' }).click();
+    const painel = page.getByRole('region', { name: 'Bloquear horários' });
+    await painel.getByRole('button', { name: 'Bloquear' }).click();
+    await expect(painel.getByRole('alert')).toContainText('o profissional');
+    await expect(painel.getByRole('alert')).toContainText('o motivo');
+    await painel.getByLabel('Profissional *').selectOption({ label: 'Médica E2E' });
+    await painel.getByLabel('De *').fill(amanha);
+    await painel.getByLabel('Até (vários dias)').fill(amanha);
+    await painel.getByLabel('Dia inteiro').uncheck();
+    await painel.getByLabel('Das *').fill('14:00');
+    await painel.getByLabel('Às *').fill('18:00');
+    await painel.getByLabel('Motivo *').fill('Congresso');
+    await painel.getByRole('button', { name: 'Bloquear' }).click();
+    // Paciente A já estava às 15:00: aviso antes de bloquear.
+    await expect(painel).toContainText('Já há 1 paciente marcado neste período');
+    await expect(painel).toContainText(/E2E Paciente A/i);
+    await painel.getByRole('button', { name: 'Bloquear mesmo assim' }).click();
+    await expect(painel).toHaveCount(0);
+    expect(sql(`SELECT hora_inicio || '-' || hora_fim || ' ' || motivo FROM public.agenda_bloqueios WHERE profissional_id = ${medica}`)).toBe('14:00-18:00 Congresso');
+
+    // No dia: o bloqueio aparece e o paciente marcado pede remarcação.
+    await page.getByRole('button', { name: 'Dia seguinte →' }).click();
+    await expect(page.getByLabel('Bloqueios do dia')).toContainText('Bloqueado 14:00–18:00');
+    await expect(page.getByRole('table', { name: 'Agendamentos do dia' }).getByRole('row', { name: /E2E Paciente A/i })).toContainText('horário bloqueado — remarcar');
+
+    // Na grade de vagas, 14:00–17:30 aparecem bloqueados e não se escolhem.
+    await page.getByRole('button', { name: '+ Novo agendamento' }).click();
+    await page.locator('#agendamento-profissional').selectOption({ label: 'Médica E2E (Médico)' });
+    const agenda = page.getByRole('region', { name: /Agenda de Médica E2E/ });
+    await agenda.getByRole('button', { name: new RegExp(dia) }).click();
+    await expect(agenda).toContainText('🚫 Bloqueado 14:00–18:00 — Congresso');
+    await expect(agenda.getByText(/16:00 · bloqueado/)).toBeVisible();
+    await expect(agenda.getByRole('button', { name: '16:00', exact: true })).toHaveCount(0);
+    await expect(agenda.getByRole('button', { name: '18:00', exact: true })).toBeVisible();
+    // Digitado à mão: aviso na tela e o banco recusa.
+    await page.getByLabel('Horário *').fill('16:30');
+    await expect(page.getByText(/Este horário está bloqueado na agenda do profissional \(Congresso\)/)).toBeVisible();
+    expect(() => sql(`INSERT INTO public.agendamentos (paciente_id, medico_id, data, hora) SELECT '${b}', ${medica}, DATE '${amanha}', '16:30'`)).toThrow(/bloqueado/);
+    await page.getByRole('button', { name: 'Cancelar' }).click();
+
+    // Desbloquear libera.
+    page.once('dialog', d => d.accept());
+    await page.getByRole('button', { name: /^Desbloquear/ }).click();
+    await expect(page.getByLabel('Bloqueios do dia')).toHaveCount(0);
+    expect(sql(`SELECT count(*) FROM public.agenda_bloqueios WHERE profissional_id = ${medica}`)).toBe('0');
+  } finally {
+    sql(`DELETE FROM public.agenda_bloqueios WHERE profissional_id = ${medica}`);
+    limparAtendimentos(a);
+    limparAtendimentos(b);
+  }
+});

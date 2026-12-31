@@ -14,7 +14,9 @@ import { SeletorProcedimento, useCatalogo, useConvenios } from './SeletorProcedi
 import { VagasProfissional } from './VagasProfissional';
 import { CalendarioMes, rotuloLongo, useMesDoCalendario } from './CalendarioMes';
 import { horariosService } from '../../services/horarios.service';
-import { conflito, diaDaSemana } from '../../utils/horariosAgenda';
+import { bloqueioNoHorario, bloqueiosDoDia, conflito, diaDaSemana } from '../../utils/horariosAgenda';
+import { bloqueiosService, textoHorasBloqueio } from '../../services/bloqueios.service';
+import { BloquearHorarios } from './BloquearHorarios';
 import { ACAO_PARA_STATUS, ATUALIZAR_AGENDA_MS, PODE_INICIAR, PODE_REMARCAR, PROXIMOS_STATUS, STATUS_CORES, proximosDaRecepcao, rotuloStatus, statusExibido } from './statusAgenda';
 import { RemarcarAgendamento } from './RemarcarAgendamento';
 import { CadastroRapidoPaciente } from './CadastroRapidoPaciente';
@@ -73,13 +75,17 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, medi
   // Agendamentos do profissional no dia, para avisar de horário em conflito
   // quando a hora é digitada à mão (a grade de vagas já evita isso).
   const [doDia, setDoDia] = React.useState([]);
+  const [bloqueiosDia, setBloqueiosDia] = React.useState([]);
   React.useEffect(() => {
-    if (!medicoId || !data) { setDoDia([]); return undefined; }
+    if (!medicoId || !data) { setDoDia([]); setBloqueiosDia([]); return undefined; }
     let ativo = true;
     agendamentosService.listarDoProfissional(medicoId, data, data).then(l => { if (ativo) setDoDia(l); }).catch(() => {});
+    bloqueiosService.listar({ profissionalId: medicoId, de: data, ate: data }).then(l => { if (ativo) setBloqueiosDia(l); }).catch(() => {});
     return () => { ativo = false; };
   }, [medicoId, data]);
   const conflitoHorario = conflito(doDia, hora, duracaoMin);
+  // Horário bloqueado (migração 71): o banco também recusa.
+  const bloqueioHorario = bloqueioNoHorario(bloqueiosDia, data, hora, duracaoMin);
 
   const salvar = async (e) => {
     e.preventDefault();
@@ -222,6 +228,11 @@ export function NovoAgendamentoForm({ pacientes, profissionais, dataPadrao, medi
           </div>
           <SeletorProcedimento compacto convenios={convenios} convenioId={cobranca.convenioId} procedimentoId={cobranca.procedimentoId} onChange={setCobranca} />
         </div>
+        {bloqueioHorario && (
+          <p role="alert" style={{ color: '#991b1b', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: '6px', padding: '6px 10px', margin: '0 0 8px' }}>
+            🚫 Este horário está bloqueado na agenda do profissional ({bloqueioHorario.motivo}). Escolha outro horário livre.
+          </p>
+        )}
         {conflitoHorario && (
           <p role="alert" style={{ color: '#92400e', backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: '6px', padding: '6px 10px', margin: '0 0 8px' }}>
             ⚠ Este horário coincide com outro agendamento do profissional ({conflitoHorario.hora.slice(0, 5)}). Escolha um horário livre na agenda acima, ou confirme se é um encaixe.
@@ -305,6 +316,9 @@ export function AgendaPage({ pacientes }) {
   // Calendário do mês: agendamentos ativos das 6 semanas visíveis.
   const { mes, setMes, de: inicioGrade, ate: fimGrade } = useMesDoCalendario(dataSelecionada);
   const [doMes, setDoMes] = React.useState([]);
+  // Bloqueios da agenda nas 6 semanas visíveis, de todos (migração 71).
+  const [bloqueios, setBloqueios] = React.useState([]);
+  const [bloqueando, setBloqueando] = React.useState(false);
   const [horariosDoFiltro, setHorariosDoFiltro] = React.useState([]);
 
   // `silencioso`: atualização automática — sem "Carregando..." e sem
@@ -328,6 +342,7 @@ export function AgendaPage({ pacientes }) {
 
   const carregarMes = React.useCallback(() => {
     agendamentosService.listarPeriodo(inicioGrade, fimGrade).then(setDoMes).catch(() => {});
+    bloqueiosService.listar({ de: inicioGrade, ate: fimGrade }).then(setBloqueios).catch(() => {});
   }, [inicioGrade, fimGrade]);
   // Ao abrir, ao trocar de mês e quando a lista do dia muda (novo
   // agendamento, status, atualização automática): o calendário acompanha.
@@ -430,12 +445,29 @@ export function AgendaPage({ pacientes }) {
   const emAberto = visiveis.filter(a => a.status !== 'Realizado');
   const atendidos = visiveis.filter(a => a.status === 'Realizado');
   const souEuNoFiltro = filtroProfissional && filtroProfissional === user?.id;
+  const bloqueiosVisiveis = bloqueios.filter(b => !filtroProfissional || b.profissionalId === filtroProfissional);
+  const bloqueiosDoDiaEscolhido = bloqueiosVisiveis.filter(b => b.dataInicio <= dataSelecionada && dataSelecionada <= b.dataFim);
+  // Paciente ainda marcado dentro de um bloqueio: precisa ser remarcado.
+  const emHorarioBloqueado = (ag) => ['Agendado', 'Confirmado', 'Aguardando'].includes(ag.status)
+    && bloqueioNoHorario(bloqueios.filter(b => b.profissionalId === ag.medicoId), ag.data, ag.hora, ag.duracaoMin);
+  const desbloquear = async (b) => {
+    if (!window.confirm(`Desbloquear ${textoHorasBloqueio(b)} de ${nomeProfissional(b.profissionalId)} (${b.motivo})?`)) return;
+    try {
+      await comTimeout(bloqueiosService.excluir(b.id));
+      toast.success('Horário desbloqueado.');
+      carregarMes();
+    } catch (err) {
+      toast.error('Não foi possível desbloquear: ' + err.message);
+    }
+  };
   const situacaoDia = (dia) => {
     const n = doMes.filter(a => a.data === dia && doFiltro(a)).length;
     if (n) {
       // Célula estreita: "3 pac."; o nome do botão diz "3 pacientes".
       return { texto: `${n} pac.`, descricao: `${n} paciente${n === 1 ? '' : 's'}`, tom: 'marcado' };
     }
+    const diaBloqueado = filtroProfissional && bloqueiosDoDia(bloqueiosVisiveis, dia).find(b => b.diaInteiro);
+    if (diaBloqueado) return { texto: 'bloq.', descricao: `bloqueado: ${diaBloqueado.motivo}`, tom: 'lotado' };
     if (horariosDoFiltro.length && !horariosDoFiltro.some(p => p.diaSemana === diaDaSemana(dia))) return { texto: '', descricao: 'não atende', tom: 'inativo' };
     return { texto: '', descricao: 'sem agendamentos', tom: dia < hojeISO ? 'inativo' : 'vazio' };
   };
@@ -617,15 +649,32 @@ export function AgendaPage({ pacientes }) {
           <input type="date" aria-label="Dia da agenda" value={dataSelecionada} onChange={e => setDataSelecionada(e.target.value)} style={{ padding: '7px' }} />
           <button onClick={() => mudarDia(1)} style={{ padding: '7px 11px', cursor: 'pointer' }}>Dia seguinte →</button>
           <button onClick={() => setDataSelecionada(hojeISO)} style={{ padding: '7px 11px', cursor: 'pointer' }}>Hoje</button>
+          {fazRecepcao && !bloqueando && (
+            <button onClick={() => setBloqueando(true)} style={{ padding: '7px 11px', cursor: 'pointer', backgroundColor: '#fef2f2', border: '1px solid #fca5a5', color: '#991b1b', fontWeight: 'bold', borderRadius: '4px' }}>
+              🚫 Bloquear horários
+            </button>
+          )}
         </div>
       </div>
+
+      {bloqueando && (
+        <BloquearHorarios profissionais={profissionais} profissionalPadrao={filtroProfissional} dataPadrao={dataSelecionada}
+          pacientes={pacientes} userId={user?.id}
+          onCancelar={() => setBloqueando(false)}
+          onBloqueado={(b, afetados) => {
+            setBloqueando(false);
+            carregarMes();
+            if (afetados) toast.warning(`Horário bloqueado. ${afetados} paciente${afetados === 1 ? ' continua marcado' : 's continuam marcados'} nesse período: remarque.`);
+            else toast.success(`Agenda de ${nomeProfissional(b.profissionalId)} bloqueada: ${textoHorasBloqueio(b)}.`);
+          }} />
+      )}
 
       {erro && <p style={{ color: '#dc2626' }}>{erro}</p>}
 
       <div className="agenda-vagas">
         <div role="region" aria-label="Calendário da agenda" style={{ backgroundColor: 'white', borderRadius: '8px', border: '1px solid #e5e7eb', padding: '12px' }}>
           <CalendarioMes mes={mes} onMudarMes={setMes} data={dataSelecionada} onEscolher={setDataSelecionada} situacao={situacaoDia}
-            legenda={[{ cor: '#1d4ed8', texto: 'com pacientes' }, ...(horariosDoFiltro.length ? [{ cor: '#d1d5db', texto: 'não atende' }] : [])]} />
+            legenda={[{ cor: '#1d4ed8', texto: 'com pacientes' }, ...(filtroProfissional && bloqueiosVisiveis.length ? [{ cor: '#dc2626', texto: 'bloqueado' }] : []), ...(horariosDoFiltro.length ? [{ cor: '#d1d5db', texto: 'não atende' }] : [])]} />
         </div>
 
         <div style={{ minWidth: 0 }}>
@@ -636,6 +685,22 @@ export function AgendaPage({ pacientes }) {
                 {carregando ? '' : `${emAberto.length} a atender${souEuNoFiltro ? ' na sua agenda' : (filtroProfissional ? ` de ${nomeProfissional(filtroProfissional)}` : '')}`}
               </span>
             </div>
+            {bloqueiosDoDiaEscolhido.length > 0 && (
+              <div aria-label="Bloqueios do dia" style={{ padding: '8px 16px', borderBottom: '1px solid #fecaca', backgroundColor: '#fef2f2' }}>
+                {bloqueiosDoDiaEscolhido.map(b => (
+                  <div key={b.id} style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', fontSize: '13.5px', color: '#991b1b', padding: '2px 0' }}>
+                    <span>🚫 <strong>Bloqueado {textoHorasBloqueio(b)}</strong>{!filtroProfissional || veTodos ? ` · ${nomeProfissional(b.profissionalId)}` : ''} · {b.motivo}
+                      {b.dataInicio !== b.dataFim && ` (de ${b.dataInicio.split('-').reverse().join('/')} a ${b.dataFim.split('-').reverse().join('/')})`}</span>
+                    {fazRecepcao && (
+                      <button type="button" onClick={() => desbloquear(b)} aria-label={`Desbloquear ${textoHorasBloqueio(b)} de ${nomeProfissional(b.profissionalId)}`}
+                        style={{ ...botaoAcao, cursor: 'pointer', color: '#991b1b' }}>
+                        Desbloquear
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
             {carregando ? (
               <p style={{ padding: '20px', color: '#666' }}>Carregando...</p>
             ) : emAberto.length === 0 ? (
@@ -680,6 +745,7 @@ export function AgendaPage({ pacientes }) {
                                 {status.rotulo}
                               </span>
                               {ag.status === 'Remarcado' && remarcadoPara(ag) && <div style={{ ...textoMenor, marginTop: '2px' }}>{remarcadoPara(ag)}</div>}
+                              {emHorarioBloqueado(ag) && <div style={{ fontSize: '12px', color: '#b91c1c', fontWeight: 'bold', marginTop: '2px' }}>🚫 horário bloqueado — remarcar</div>}
                             </td>
                             <td style={celula}>
                               <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
