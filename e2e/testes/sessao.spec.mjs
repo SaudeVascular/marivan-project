@@ -40,3 +40,21 @@ test('troca de usuário: a Recepção não vê o que o Médico abriu', async ({ 
   await expect(page.getByText('Rascunho do médico que não pode vazar')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Atualizar histórico' })).toHaveCount(0);
 });
+
+test('campos sem sugestões do navegador (autocomplete desligado), menos o login', async ({ page }) => {
+  await page.goto('/login');
+  await expect(page.locator('input[type=email]').last()).toHaveAttribute('autocomplete', 'username');
+  await entrar(page, 'recepcao');
+  await page.goto('/pacientes');
+  const campos = page.locator('input:not([type=checkbox]):not([type=radio]):not([type=date]):not([type=file]), textarea');
+  await expect(campos.first()).toBeVisible();
+  const semProtecao = await campos.evaluateAll(els => els.filter(e => e.getAttribute('autocomplete') !== 'off' || !/search/i.test(e.name || '')).map(e => e.placeholder || e.id || e.outerHTML.slice(0, 60)));
+  expect(semProtecao).toEqual([]);
+  // Digitando (o React atualiza o campo), a proteção continua.
+  const nome = page.getByPlaceholder('Digite o nome completo');
+  await nome.fill('Maria');
+  await nome.press('End');
+  await page.keyboard.type(' Silva');
+  await expect(nome).toHaveAttribute('autocomplete', 'off');
+  await expect(nome).toHaveAttribute('name', /search/);
+});
