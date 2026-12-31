@@ -18,6 +18,7 @@ import {
   SomenteMedico,
   SomenteQuemEmite,
   SomenteFinanceiro,
+  SemFinanceiro,
   SomenteFinanceiroOuMedico,
   SomenteProducao,
   SomenteEnfermagem,
@@ -54,10 +55,12 @@ const RedefinirSenhaPage = pagina(() => import('./pages/auth/RedefinirSenhaPage'
 const AtivarContaPage = pagina(() => import('./pages/auth/AtivarContaPage'), 'AtivarContaPage');
 const MinhaContaPage = pagina(() => import('./pages/auth/MinhaContaPage'), 'MinhaContaPage');
 
-// Ao entrar: Recepção e Médico começam pela Agenda; os demais, por Pacientes.
+// Ao entrar: Recepção e Médico começam pela Agenda; Financeiro, pelo
+// Financeiro; os demais, por Pacientes.
 const FUNCOES_QUE_COMECAM_NA_AGENDA = ['Médico', 'Recepcionista'];
 function PaginaInicial() {
   const { funcao } = useAuth();
+  if (funcao === 'Financeiro') return <Navigate to="/financeiro" replace />;
   return <Navigate to={FUNCOES_QUE_COMECAM_NA_AGENDA.includes(funcao) ? '/agenda' : '/pacientes'} replace />;
 }
 
@@ -196,7 +199,9 @@ function AppContent() {
         path="/pacientes"
         element={
           <ProtectedLayout>
-            <PacientesPage pacientes={pacientes} setPacientes={setPacientes} />
+            <SemFinanceiro>
+              <PacientesPage pacientes={pacientes} setPacientes={setPacientes} />
+            </SemFinanceiro>
           </ProtectedLayout>
         }
       />
@@ -204,7 +209,9 @@ function AppContent() {
         path="/agenda"
         element={
           <ProtectedLayout>
-            <AgendaPage pacientes={pacientes} />
+            <SemFinanceiro>
+              <AgendaPage pacientes={pacientes} />
+            </SemFinanceiro>
           </ProtectedLayout>
         }
       />

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Header } from '../../components/common/Layout';
+import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../components/common/Toast';
 import { guiasService } from '../../services/guias.service';
 import { conveniosService } from '../../services/convenios.service';
@@ -36,6 +37,9 @@ const botaoClaro = { padding: '3px 8px', fontSize: '12.5px', backgroundColor: '#
 
 export function GuiasPage() {
   const toast = useToast();
+  // O Financeiro não edita o cadastro do paciente (o banco não deixa): quem
+  // corrige a carteirinha é a Recepção.
+  const { funcao } = useAuth();
   const [de, setDe] = React.useState(primeiroDoMes);
   const [ate, setAte] = React.useState(dataLocalISO);
   const [convenioId, setConvenioId] = React.useState('');
@@ -115,7 +119,11 @@ export function GuiasPage() {
   const pendencia = (g, texto) => {
     const onde = ONDE_CORRIGIR[texto];
     let acao = null;
-    if (onde === 'paciente') acao = <Link to={`/pacientes?editar=${g.pacienteId}`}>corrigir no cadastro</Link>;
+    if (onde === 'paciente') {
+      acao = funcao === 'Financeiro'
+        ? <span style={{ color: '#6b7280' }}>a Recepção corrige no cadastro do paciente</span>
+        : <Link to={`/pacientes?editar=${g.pacienteId}`}>corrigir no cadastro</Link>;
+    }
     else if (onde === 'convenios') acao = <Link to="/financeiro/config">Convênios e tabelas</Link>;
     else if (onde === 'administracao') acao = <span style={{ color: '#6b7280' }}>em Administração</span>;
     else if (onde === 'autorizacao') {

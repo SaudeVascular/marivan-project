@@ -77,16 +77,17 @@ ressalvas estão detalhadas em [AUTORIZACAO.md](docs/AUTORIZACAO.md).
 
 | Domínio | Médico | Enfermagem | Psicologia / Fisioterapia | Recepção | Financeiro | Administrador |
 |---|---|---|---|---|---|---|
-| Identificação do paciente | Ler/editar | Ler/editar | Ler/editar | Ler/editar | Ler | Ler/editar |
+| Identificação do paciente | Ler/editar | Ler/editar | Ler/editar | Ler/editar | Ler (nomes nas cobranças e guias; sem a tela de Pacientes) | Ler/editar |
 | Dados clínicos e histórico | Sim | Sim | Sim | Não | Não | Só com papel clínico concedido |
 | Registrar no prontuário | Todos os tipos | Consulta, Evolução de Enfermagem, Sinais Vitais | Consulta, Atestado, Relatório | Não | Não | Conforme o papel clínico concedido |
 | Receita e prescrição | Sim | Não | Não | Não | Não | Só com papel clínico Médico concedido |
 | Modelos de receita | Próprios | Não | Não | Não | Não | Próprios, só com papel clínico Médico concedido |
-| Agenda | Sim | Sim | Sim | Sim | Só leitura | Sim |
+| Agenda | Sim | Sim | Sim | Sim | Só leitura no banco; sem a tela de Agenda | Sim |
 | Cobranças | Leitura das próprias | Leitura das próprias | Leitura das próprias | Não | Gerenciar | Gerenciar/excluir |
 | Convênios e tabelas | Não | Não | Não | Não | Gerenciar | Gerenciar |
 | Regras de repasse | A própria | A própria | A própria | Não | Ler | Gerenciar |
 | Relatório de produção | O próprio | O próprio | O próprio | Não | Todos | Todos |
+| Faturamento TISS (guias, lotes, retorno, recurso) | Não | Não | Não | Senha de autorização na Agenda | Gerenciar | Gerenciar |
 | Configuração e filiais | Ler | Ler | Ler | Ler | Ler | Gerenciar |
 | Auditoria (alterações e acessos) | Não | Não | Não | Não | Não | Ler, mascarada sem papel clínico |
 

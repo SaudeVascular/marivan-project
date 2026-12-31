@@ -143,8 +143,9 @@ export function Header() {
       <nav className="pep-header-nav" aria-label="Menu principal">
         {/* E-mail só na dica do "Minha conta": exibido, empurrava o menu para duas linhas. */}
         <Link to="/minha-conta" style={linkCabecalho} title={user?.email ? `Conectado como ${user.email}` : undefined}>👤 Minha conta</Link>
-        <Link to="/pacientes" style={linkCabecalho}>🧑‍🤝‍🧑 Pacientes</Link>
-        <Link to="/agenda" style={linkCabecalho}>📅 Agenda</Link>
+        {/* Financeiro (faturamento): só as telas do Financeiro. */}
+        {funcao !== 'Financeiro' && <Link to="/pacientes" style={linkCabecalho}>🧑‍🤝‍🧑 Pacientes</Link>}
+        {funcao !== 'Financeiro' && <Link to="/agenda" style={linkCabecalho}>📅 Agenda</Link>}
         {(funcao === 'Enfermeiro(a)' || (funcao === 'Administrador' && temAcessoClinico)) && (
           <Link to="/enfermagem" style={linkCabecalho}>🩺 Enfermagem</Link>
         )}

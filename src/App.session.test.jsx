@@ -10,7 +10,7 @@ jest.mock('./hooks/useAuth');
 jest.mock('./services/pacientes.service');
 jest.mock('./components/guards', () => {
   const guard = ({ children }) => children;
-  return { ProtectedLayout: guard, SomenteAdmin: guard, SomenteClinico: guard, SomenteMedico: guard, SomenteFinanceiro: guard, SomenteFinanceiroOuMedico: guard, SomenteRecepcao: guard, SomenteEnfermagem: guard, SomenteQuemEmite: guard };
+  return { ProtectedLayout: guard, SomenteAdmin: guard, SomenteClinico: guard, SomenteMedico: guard, SomenteFinanceiro: guard, SomenteFinanceiroOuMedico: guard, SomenteRecepcao: guard, SemFinanceiro: guard, SomenteEnfermagem: guard, SomenteQuemEmite: guard };
 });
 // Tela de Pacientes mínima: busca pela mesma via da tela real e mostra
 // também o que está no cache da sessão.

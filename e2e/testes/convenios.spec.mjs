@@ -116,3 +116,19 @@ test('relatório de produção: a médica vê e imprime a própria; o Financeiro
   await expect(page.getByRole('table', { name: 'Por tipo de atendimento' }).getByRole('row', { name: /^Consulta/ })).toContainText('R$ 270,00');
   await expect(page.getByRole('group', { name: 'Recebido pela clínica' })).toContainText('R$ 108,00');
 });
+
+test('Financeiro (faturamento) entra no Financeiro e não vê Pacientes nem Agenda', async ({ page }) => {
+  await entrar(page, 'financeiro');
+  await expect(page).toHaveURL(/\/financeiro$/);
+  const menu = page.getByRole('navigation', { name: 'Menu principal' });
+  await expect(menu.getByRole('link', { name: /Financeiro/ })).toBeVisible();
+  await expect(menu.getByRole('link', { name: /Pacientes/ })).toHaveCount(0);
+  await expect(menu.getByRole('link', { name: /Agenda/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /Guias de convênio/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Convênios e tabelas/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Relatório de produção/ })).toBeVisible();
+  for (const endereco of ['/pacientes', '/agenda', '/']) {
+    await page.goto(endereco);
+    await expect(page).toHaveURL(/\/financeiro$/);
+  }
+});

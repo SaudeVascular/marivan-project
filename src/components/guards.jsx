@@ -58,6 +58,14 @@ export function SomenteQuemEmite({ tipo, children }) {
   return children;
 }
 
+// Financeiro (faturamento) não usa Pacientes nem Agenda: o banco já não o
+// deixa alterar nada ali, e as telas só confundiam. Vai para o Financeiro.
+export function SemFinanceiro({ children }) {
+  const { funcao } = useAuth();
+  if (funcao === 'Financeiro') return <Navigate to="/financeiro" replace />;
+  return children;
+}
+
 export function SomenteFinanceiro({ children }) {
   const { funcao } = useAuth();
   if (!FUNCOES_FINANCEIRO.includes(funcao)) return <Navigate to="/pacientes" replace />;

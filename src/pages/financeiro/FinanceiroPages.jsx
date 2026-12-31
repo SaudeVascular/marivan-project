@@ -333,7 +333,8 @@ export function FinanceiroPage({ pacientes }) {
   return (
     <div>
       <Header />
-      <Link to="/pacientes">← Voltar</Link>
+      {/* Para o Financeiro esta é a página inicial: não há para onde voltar. */}
+      {funcao !== 'Financeiro' && <Link to="/pacientes">← Voltar</Link>}
 
       <h2 style={{ marginTop: '20px' }}>Financeiro</h2>
       {!podeGerenciar && <p style={{ color: '#666', fontSize: '16px', marginTop: '-8px' }}>Suas cobranças e repasses (somente leitura).</p>}
