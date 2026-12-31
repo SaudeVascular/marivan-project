@@ -1,4 +1,4 @@
-export const TEMPO_INATIVIDADE_MS = 15 * 60 * 1000;
+export const TEMPO_INATIVIDADE_MS = 30 * 60 * 1000;
 export const SENHA_MINIMO_CARACTERES = 12;
 
 export function validarSenha(senha) {

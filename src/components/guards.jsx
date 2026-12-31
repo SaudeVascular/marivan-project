@@ -1,6 +1,7 @@
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import {
+  FUNCOES_CLINICAS,
   FUNCOES_FINANCEIRO,
   FUNCOES_RECEPCAO,
   podeEmitir,
@@ -57,9 +58,25 @@ export function SomenteQuemEmite({ tipo, children }) {
   return children;
 }
 
+// Financeiro (faturamento) não usa Pacientes nem Agenda: o banco já não o
+// deixa alterar nada ali, e as telas só confundiam. Vai para o Financeiro.
+export function SemFinanceiro({ children }) {
+  const { funcao } = useAuth();
+  if (funcao === 'Financeiro') return <Navigate to="/financeiro" replace />;
+  return children;
+}
+
 export function SomenteFinanceiro({ children }) {
   const { funcao } = useAuth();
   if (!FUNCOES_FINANCEIRO.includes(funcao)) return <Navigate to="/pacientes" replace />;
+  return children;
+}
+
+// Relatório de produção (migração 50): gestores veem todos; cada
+// profissional de saúde, a própria produção — o banco é quem limita.
+export function SomenteProducao({ children }) {
+  const { funcao } = useAuth();
+  if (!FUNCOES_FINANCEIRO.includes(funcao) && !FUNCOES_CLINICAS.includes(funcao)) return <Navigate to="/pacientes" replace />;
   return children;
 }
 

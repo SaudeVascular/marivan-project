@@ -3,6 +3,9 @@
 -- sobrescreve em silêncio; a versão é obrigatória (só pela função
 -- atualizar_paciente); grupos de campos independentes não geram falso conflito.
 BEGIN;
+-- Simula a passagem pelas funções de leitura auditada (migração 48); o
+-- bloqueio da leitura direta é testado em leitura_auditada.sql.
+SELECT set_config('pep.leitura_clinica', 'sim', true);
 CREATE FUNCTION pg_temp.assert_ok(ok BOOLEAN, mensagem TEXT) RETURNS VOID LANGUAGE plpgsql AS $$
 BEGIN IF ok IS DISTINCT FROM true THEN RAISE EXCEPTION 'FALHOU: %', mensagem; END IF; END;
 $$;
@@ -16,7 +19,8 @@ END;
 $$;
 CREATE FUNCTION pg_temp.cadastro(telefone TEXT) RETURNS JSONB LANGUAGE sql AS $$
   SELECT jsonb_build_object('nome', 'Paciente versão', 'cpf', NULL, 'nascimento', '1980-02-01', 'nome_mae', NULL,
-    'telefone', telefone, 'convenio_id', NULL, 'cep', NULL, 'endereco', NULL, 'numero', NULL, 'complemento', NULL, 'cns', NULL);
+    'telefone', telefone, 'convenio_id', NULL, 'cep', NULL, 'endereco', NULL, 'numero', NULL, 'complemento', NULL, 'cns', NULL,
+    'carteirinha_numero', 'ABC123', 'carteirinha_validade', '2027-12-31');
 $$;
 CREATE FUNCTION pg_temp.clinicos(alergias TEXT) RETURNS JSONB LANGUAGE sql AS $$
   SELECT jsonb_build_object('alergias', alergias, 'has', 'Sim', 'dm', '', 'dac', '', 'dislipidemia', '',
@@ -67,6 +71,11 @@ BEGIN
   PERFORM pg_temp.assert_ok(pg_temp.chamar(p, 'cadastro', 1, pg_temp.cadastro('2')) = '', 'edição com versão atual passa');
   PERFORM pg_temp.assert_ok((SELECT versao_cadastro = 2 AND telefone = '2' AND nascimento = DATE '1980-02-01'
     FROM public.pacientes_view WHERE id = p), 'versão do cadastro sobe e os tipos são convertidos');
+  -- Migração 64: a carteirinha do convênio entra no grupo "cadastro".
+  PERFORM pg_temp.assert_ok((SELECT carteirinha_numero = 'ABC123' AND carteirinha_validade = DATE '2027-12-31'
+    FROM public.pacientes_view WHERE id = p), 'carteirinha gravada pela função e lida pela view');
+  PERFORM pg_temp.assert_ok(pg_temp.chamar(p, 'cadastro', 2, pg_temp.cadastro('2') || '{"carteirinha_numero": "12 34-5"}') = '23514',
+    'carteirinha só com letras e dígitos');
   PERFORM pg_temp.assert_ok(current_setting('pep.atualizar_paciente', true) = '', 'liberação desligada ao sair da função');
   PERFORM pg_temp.assert_ok(pg_temp.erro(format('UPDATE public.pacientes SET telefone = %L WHERE id = %L', '9', p)) = '42501',
     'depois da função, UPDATE direto continua recusado na mesma transação');

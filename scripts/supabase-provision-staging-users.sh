@@ -31,7 +31,7 @@ if [[ -z "$SUPABASE_DB_PASSWORD" ]]; then
 fi
 trap 'unset SUPABASE_DB_PASSWORD' EXIT
 
-echo "Criando ou renovando as quatro contas fictícias no Auth..."
+echo "Criando ou renovando as contas fictícias no Auth${SOMENTE_CONTAS:+ (somente: $SOMENTE_CONTAS)}..."
 contas_json="$(node scripts/provision-staging-auth-users.mjs)"
 
 pooler_url="$(tr -d '[:space:]' < "$ARQUIVO_POOLER")"
@@ -45,13 +45,15 @@ SET funcao = CASE email
   WHEN 'pep.medico@example.com' THEN 'Médico'
   WHEN 'pep.enfermagem@example.com' THEN 'Enfermeiro(a)'
   WHEN 'pep.recepcao@example.com' THEN 'Recepcionista'
+  WHEN 'pep.financeiro@example.com' THEN 'Financeiro'
 END,
 ativo = true
 WHERE email IN (
   'pep.admin@example.com',
   'pep.medico@example.com',
   'pep.enfermagem@example.com',
-  'pep.recepcao@example.com'
+  'pep.recepcao@example.com',
+  'pep.financeiro@example.com'
 );
 ALTER TABLE public.perfis ENABLE TRIGGER trg_proteger_campos_seguranca_perfil;
 COMMIT;

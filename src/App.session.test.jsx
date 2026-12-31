@@ -10,7 +10,7 @@ jest.mock('./hooks/useAuth');
 jest.mock('./services/pacientes.service');
 jest.mock('./components/guards', () => {
   const guard = ({ children }) => children;
-  return { ProtectedLayout: guard, SomenteAdmin: guard, SomenteClinico: guard, SomenteMedico: guard, SomenteFinanceiro: guard, SomenteFinanceiroOuMedico: guard, SomenteRecepcao: guard, SomenteEnfermagem: guard, SomenteQuemEmite: guard };
+  return { ProtectedLayout: guard, SomenteAdmin: guard, SomenteClinico: guard, SomenteMedico: guard, SomenteFinanceiro: guard, SomenteFinanceiroOuMedico: guard, SomenteRecepcao: guard, SemFinanceiro: guard, SomenteEnfermagem: guard, SomenteQuemEmite: guard };
 });
 // Tela de Pacientes mínima: busca pela mesma via da tela real e mostra
 // também o que está no cache da sessão.
@@ -82,12 +82,13 @@ test('cache já carregado não sobrevive à troca de identidade', async () => {
   expect(screen.getByTestId('cache')).toBeEmptyDOMElement();
 });
 
-test('ativar conta: encerrar a sessão do convite não recria a tela (a confirmação não se perde)', () => {
+test('ativar conta: encerrar a sessão do convite não recria a tela (a confirmação não se perde)', async () => {
   mockMontagensAtivacao.total = 0;
   useAuth.mockReturnValue({ user: { id: 'convidado' }, funcao: 'Psicólogo(a)' });
   const tela = () => <MemoryRouter initialEntries={['/ativar-conta']}><ConteudoDaSessao /></MemoryRouter>;
   const { rerender } = render(tela());
-  expect(screen.getByText('Tela de ativação')).toBeInTheDocument();
+  // As páginas carregam sob demanda (React.lazy): espera a tela aparecer.
+  expect(await screen.findByText('Tela de ativação')).toBeInTheDocument();
   // updatePassword grava a senha e faz signOut global: o usuário vira null.
   useAuth.mockReturnValue({ user: null, funcao: null });
   rerender(tela());

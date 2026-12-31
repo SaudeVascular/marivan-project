@@ -18,40 +18,59 @@ import {
   SomenteMedico,
   SomenteQuemEmite,
   SomenteFinanceiro,
+  SemFinanceiro,
   SomenteFinanceiroOuMedico,
-  SomenteRecepcao,
+  SomenteProducao,
   SomenteEnfermagem,
 } from './components/guards';
-import { PacientesPage } from './pages/pacientes/PacientesPage';
-import { ProntuarioPage } from './pages/pacientes/ProntuarioPage';
-import { SinaisVitaisPage, EnfermagemPage } from './pages/enfermagem/EnfermagemPages';
-import {
-  AtestadoPage,
-  ReceituarioPage,
-  RelatorioPage,
-  ImprimirAtendimentoPage,
-  LaudoPage,
-  PedidoExamesPage,
-  DocumentoPage,
-} from './pages/documentos/DocumentosPages';
-import { AgendaPage } from './pages/agenda/AgendaPages';
-import { RecepcaoPage } from './pages/recepcao/RecepcaoPage';
-import {
-  CatalogoFinanceiroPage,
-  FinanceiroPage,
-  ImprimirReciboPage,
-} from './pages/financeiro/FinanceiroPages';
-import {
-  PainelAdministrativoPage,
-  UsuariosPage,
-  AuditoriaPage,
-  ConfiguracoesClinicaPage,
-  FiliaisPage,
-  CatalogoExamesPage,
-} from './pages/administracao/AdministracaoPages';
-import { RedefinirSenhaPage } from './pages/auth/RedefinirSenhaPage';
-import { AtivarContaPage } from './pages/auth/AtivarContaPage';
-import { MinhaContaPage } from './pages/auth/MinhaContaPage';
+// Cada página carrega só quando é aberta: o primeiro acesso baixa o
+// login e a moldura, não o sistema inteiro (aviso de tamanho no build).
+const pagina = (importar, nome) => React.lazy(() => importar().then(m => ({ default: m[nome] })));
+const PacientesPage = pagina(() => import('./pages/pacientes/PacientesPage'), 'PacientesPage');
+const ProntuarioPage = pagina(() => import('./pages/pacientes/ProntuarioPage'), 'ProntuarioPage');
+const SinaisVitaisPage = pagina(() => import('./pages/enfermagem/EnfermagemPages'), 'SinaisVitaisPage');
+const EnfermagemPage = pagina(() => import('./pages/enfermagem/EnfermagemPages'), 'EnfermagemPage');
+const documentos = () => import('./pages/documentos/DocumentosPages');
+const AtestadoPage = pagina(documentos, 'AtestadoPage');
+const ReceituarioPage = pagina(documentos, 'ReceituarioPage');
+const RelatorioPage = pagina(documentos, 'RelatorioPage');
+const ImprimirAtendimentoPage = pagina(documentos, 'ImprimirAtendimentoPage');
+const LaudoPage = pagina(documentos, 'LaudoPage');
+const PedidoExamesPage = pagina(documentos, 'PedidoExamesPage');
+const DocumentoPage = pagina(documentos, 'DocumentoPage');
+const AgendaPage = pagina(() => import('./pages/agenda/AgendaPages'), 'AgendaPage');
+const FinanceiroPage = pagina(() => import('./pages/financeiro/FinanceiroPages'), 'FinanceiroPage');
+const ImprimirReciboPage = pagina(() => import('./pages/financeiro/FinanceiroPages'), 'ImprimirReciboPage');
+const ConveniosTabelasPage = pagina(() => import('./pages/financeiro/ConveniosPage'), 'ConveniosTabelasPage');
+const ProducaoPage = pagina(() => import('./pages/financeiro/ProducaoPage'), 'ProducaoPage');
+const GuiasPage = pagina(() => import('./pages/financeiro/GuiasPage'), 'GuiasPage');
+const administracao = () => import('./pages/administracao/AdministracaoPages');
+const PainelAdministrativoPage = pagina(administracao, 'PainelAdministrativoPage');
+const UsuariosPage = pagina(administracao, 'UsuariosPage');
+const AuditoriaPage = pagina(administracao, 'AuditoriaPage');
+const ConfiguracoesClinicaPage = pagina(administracao, 'ConfiguracoesClinicaPage');
+const FiliaisPage = pagina(administracao, 'FiliaisPage');
+const CatalogoExamesPage = pagina(administracao, 'CatalogoExamesPage');
+const RedefinirSenhaPage = pagina(() => import('./pages/auth/RedefinirSenhaPage'), 'RedefinirSenhaPage');
+const AtivarContaPage = pagina(() => import('./pages/auth/AtivarContaPage'), 'AtivarContaPage');
+const MinhaContaPage = pagina(() => import('./pages/auth/MinhaContaPage'), 'MinhaContaPage');
+
+// Ao entrar: Recepção e Médico começam pela Agenda; Financeiro, pelo
+// Financeiro; os demais, por Pacientes.
+const FUNCOES_QUE_COMECAM_NA_AGENDA = ['Médico', 'Recepcionista'];
+function PaginaInicial() {
+  const { funcao } = useAuth();
+  if (funcao === 'Financeiro') return <Navigate to="/financeiro" replace />;
+  return <Navigate to={FUNCOES_QUE_COMECAM_NA_AGENDA.includes(funcao) ? '/agenda' : '/pacientes'} replace />;
+}
+
+// Financeiro do médico é o relatório de produção: a lista de cobranças
+// (só leitura) não lhe acrescentava nada. Financeiro e Administrador
+// continuam na tela de gestão das cobranças.
+function PaginaFinanceiro({ pacientes }) {
+  const { funcao } = useAuth();
+  return funcao === 'Médico' ? <Navigate to="/financeiro/producao" replace /> : <FinanceiroPage pacientes={pacientes} />;
+}
 
 function AppContent() {
   const [pacientes, setPacientes] = React.useState([]);
@@ -65,6 +84,7 @@ function AppContent() {
 
   return (
     <PacientesCacheContext.Provider value={cachePacientes}>
+    <React.Suspense fallback={<p style={{ padding: '20px', color: '#666' }}>Carregando...</p>}>
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/ativar-conta" element={<AtivarContaPage />} />
@@ -76,7 +96,7 @@ function AppContent() {
         path="/redefinir-senha"
         element={<RedefinirSenhaPage />}
       />
-      <Route path="/" element={<Navigate to="/pacientes" replace />} />
+      <Route path="/" element={<ProtectedLayout><PaginaInicial /></ProtectedLayout>} />
       <Route
         path="/minha-conta"
         element={
@@ -179,7 +199,9 @@ function AppContent() {
         path="/pacientes"
         element={
           <ProtectedLayout>
-            <PacientesPage pacientes={pacientes} setPacientes={setPacientes} />
+            <SemFinanceiro>
+              <PacientesPage pacientes={pacientes} setPacientes={setPacientes} />
+            </SemFinanceiro>
           </ProtectedLayout>
         }
       />
@@ -187,19 +209,16 @@ function AppContent() {
         path="/agenda"
         element={
           <ProtectedLayout>
-            <AgendaPage pacientes={pacientes} />
+            <SemFinanceiro>
+              <AgendaPage pacientes={pacientes} />
+            </SemFinanceiro>
           </ProtectedLayout>
         }
       />
       <Route
         path="/recepcao"
-        element={
-          <ProtectedLayout>
-            <SomenteRecepcao>
-              <RecepcaoPage pacientes={pacientes} />
-            </SomenteRecepcao>
-          </ProtectedLayout>
-        }
+        // A página Recepção foi unida à Agenda: favoritos antigos vão para ela.
+        element={<Navigate to="/agenda" replace />}
       />
       <Route
         path="/enfermagem"
@@ -216,7 +235,7 @@ function AppContent() {
         element={
           <ProtectedLayout>
             <SomenteFinanceiroOuMedico>
-              <FinanceiroPage pacientes={pacientes} />
+              <PaginaFinanceiro pacientes={pacientes} />
             </SomenteFinanceiroOuMedico>
           </ProtectedLayout>
         }
@@ -226,8 +245,28 @@ function AppContent() {
         element={
           <ProtectedLayout>
             <SomenteFinanceiro>
-              <CatalogoFinanceiroPage />
+              <ConveniosTabelasPage />
             </SomenteFinanceiro>
+          </ProtectedLayout>
+        }
+      />
+      <Route
+        path="/financeiro/guias"
+        element={
+          <ProtectedLayout>
+            <SomenteFinanceiro>
+              <GuiasPage />
+            </SomenteFinanceiro>
+          </ProtectedLayout>
+        }
+      />
+      <Route
+        path="/financeiro/producao"
+        element={
+          <ProtectedLayout>
+            <SomenteProducao>
+              <ProducaoPage />
+            </SomenteProducao>
           </ProtectedLayout>
         }
       />
@@ -302,6 +341,7 @@ function AppContent() {
         }
       />
     </Routes>
+    </React.Suspense>
     </PacientesCacheContext.Provider>
   );
 }
