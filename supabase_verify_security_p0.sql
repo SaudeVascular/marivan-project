@@ -123,6 +123,10 @@ BEGIN
      OR has_function_privilege('anon', 'public.dados_lote_tiss(uuid)', 'EXECUTE') THEN
     RAISE EXCEPTION 'P0 inseguro: lotes de guias ausentes ou abertos (aplique a migração 66)';
   END IF;
+  IF to_regprocedure('public.atualizar_carteirinha(uuid,integer,text,date)') IS NULL
+     OR has_function_privilege('anon', 'public.atualizar_carteirinha(uuid,integer,text,date)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'P0 inseguro: correção da carteirinha ausente ou aberta a anon (aplique a migração 69)';
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_validar_agendamento' AND tgrelid = 'public.agendamentos'::regclass)
      OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_validar_cobranca' AND tgrelid = 'public.cobrancas'::regclass)
      OR NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'pacientes_operacao_id_key') THEN

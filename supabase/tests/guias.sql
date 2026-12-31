@@ -64,6 +64,20 @@ BEGIN
   UPDATE public.agendamentos SET status = 'Realizado' WHERE id IN (ag_cons, ag_eco);
 
   PERFORM pg_temp.como('e1000000-0000-4000-8000-000000000003');
+  -- Migração 69: o Financeiro corrige só a carteirinha, com a versão do cadastro.
+  n := (SELECT versao_cadastro FROM public.pacientes_view WHERE id = pac);
+  PERFORM pg_temp.assert_ok(pg_temp.erro(format('SELECT public.atualizar_carteirinha(%L, %s, %L, NULL)', pac, n + 5, 'X1')) = 'P4090', 'carteirinha com versão velha');
+  PERFORM pg_temp.assert_ok(pg_temp.erro(format('SELECT public.atualizar_carteirinha(%L, %s, %L, NULL)', pac, n, '')) = '22023', 'carteirinha sem número');
+  PERFORM pg_temp.assert_ok(public.atualizar_carteirinha(pac, n, 'tmp-001', hoje + 10) = n + 1, 'carteirinha corrigida sobe a versão do cadastro');
+  PERFORM pg_temp.assert_ok((SELECT carteirinha_numero = 'TMP001' AND carteirinha_validade = hoje + 10 FROM public.pacientes_view WHERE id = pac), 'número limpo e validade gravados');
+  UPDATE public.pacientes SET telefone = '9' WHERE id = pac;  -- a RLS não deixa: nenhuma linha muda
+  PERFORM pg_temp.assert_ok((SELECT telefone IS DISTINCT FROM '9' FROM public.pacientes_view WHERE id = pac), 'o resto do cadastro continua fechado ao Financeiro');
+  PERFORM pg_temp.como(medica);
+  PERFORM pg_temp.assert_ok(pg_temp.erro(format('SELECT public.atualizar_carteirinha(%L, %s, %L, NULL)', pac, n + 1, 'X1')) = '42501', 'médico não usa esta função');
+  RESET ROLE;
+  UPDATE public.pacientes SET carteirinha_numero = NULL, carteirinha_validade = NULL WHERE id = pac;
+  SET LOCAL ROLE authenticated;
+  PERFORM pg_temp.como('e1000000-0000-4000-8000-000000000003');
   SELECT count(*) INTO n FROM public.guias WHERE paciente_id = pac;
   PERFORM pg_temp.assert_ok(n = 2, format('uma guia por atendimento de convênio: %s', n));
   SELECT * INTO g FROM public.guias_do_periodo(hoje, hoje) WHERE procedimento_nome = 'Ecocardiograma GU';

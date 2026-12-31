@@ -90,6 +90,8 @@ Ferramentas do desenvolvedor → Rede → "Off-line".
 | 5.34 | (Opcional) enviar o XML no validador/portal de uma operadora de teste | Aceito sem erro de estrutura ou de hash |
 | 5.35 | Num lote enviado: "Retorno e glosas" → "Registrar retorno" com valor menor que o da guia | Pede código ou motivo da glosa; salvo, a guia fica "Paga com glosa" e, no Financeiro, a cobrança aparece paga com a glosa (o repasse cai junto); com todas as guias respondidas, o lote fica "Concluído" |
 | 5.36 | Na guia glosada: "Recorrer da glosa" (justificativa) e depois "Resultado do recurso" | Recurso "Em recurso"; o resultado (aceito, em parte ou negado) devolve o valor recuperado à cobrança |
+| 5.37 | Entrar como Financeiro | Abre o Financeiro; o menu não tem Pacientes nem Agenda |
+| 5.38 | Como Financeiro, numa guia com "Nº da carteirinha do paciente" pendente → "corrigir" | Painel com número e validade; ao salvar, a pendência some e a guia mostra 💳 com o número |
 
 ## 6. Backup e restauração (com quem administra a Supabase)
 

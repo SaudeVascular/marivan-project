@@ -208,6 +208,16 @@ export const pacientesService = {
   // Edição só pela função atualizar_paciente (migrações 41/42), sempre com
   // a versão que estava na tela: se outra pessoa gravou antes, o banco
   // recusa com P4090. Sem versão, nem tenta — o banco recusaria também.
+  // Só a carteirinha do convênio (migração 69): o Financeiro corrige antes
+  // de fechar o lote, sem acesso ao resto do cadastro. Devolve a nova versão.
+  async atualizarCarteirinha(id, versaoEsperada, { numero, validade }) {
+    const { data, error } = await supabase.rpc('atualizar_carteirinha', {
+      p_paciente_id: id, p_versao_esperada: versaoEsperada, p_numero: numero, p_validade: validade || null,
+    });
+    if (error) throw error;
+    return data;
+  },
+
   async atualizarCadastro(id, pacienteData, versaoEsperada) {
     await atualizar(id, 'cadastro', versaoEsperada, cadastroToDb(pacienteData));
     return pacientesService.buscarPorId(id);

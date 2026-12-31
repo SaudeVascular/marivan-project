@@ -37,7 +37,7 @@ A chave `service_role` nunca pertence ao bundle ou às variáveis do frontend.
 | Ambiente | Uso | Banco | Usuários |
 |---|---|---|---|
 | Produção | https://marivan-project.vercel.app | Supabase `vhaadfzdvhdztfrilohf`, migrações 01–42 (43 em diante pendentes) | Sem uso real até a liberação; equipe real criada por convite quando liberada |
-| Homologação | Previews da Vercel (cada pull request) | Supabase `snhmydckyypgucwbsaus`, migrações 01–67 (68 a aplicar) | Só contas fictícias: Administrador, Médico, Enfermagem, Recepção e Financeiro |
+| Homologação | Previews da Vercel (cada pull request) | Supabase `snhmydckyypgucwbsaus`, migrações 01–67 (68–69 a aplicar) | Só contas fictícias: Administrador, Médico, Enfermagem, Recepção e Financeiro |
 | Local | `npm start` no computador de desenvolvimento | Supabase local (Docker) | Só contas fictícias |
 
 Cada ambiente tem seu próprio Auth: uma conta de um não existe nos outros.
@@ -77,7 +77,7 @@ ressalvas estão detalhadas em [AUTORIZACAO.md](docs/AUTORIZACAO.md).
 
 | Domínio | Médico | Enfermagem | Psicologia / Fisioterapia | Recepção | Financeiro | Administrador |
 |---|---|---|---|---|---|---|
-| Identificação do paciente | Ler/editar | Ler/editar | Ler/editar | Ler/editar | Ler (nomes nas cobranças e guias; sem a tela de Pacientes) | Ler/editar |
+| Identificação do paciente | Ler/editar | Ler/editar | Ler/editar | Ler/editar | Ler (nomes nas cobranças e guias; sem a tela de Pacientes); corrige só a carteirinha, na guia (migração 69) | Ler/editar |
 | Dados clínicos e histórico | Sim | Sim | Sim | Não | Não | Só com papel clínico concedido |
 | Registrar no prontuário | Todos os tipos | Consulta, Evolução de Enfermagem, Sinais Vitais | Consulta, Atestado, Relatório | Não | Não | Conforme o papel clínico concedido |
 | Receita e prescrição | Sim | Não | Não | Não | Não | Só com papel clínico Médico concedido |

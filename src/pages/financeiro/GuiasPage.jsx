@@ -1,10 +1,10 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Header } from '../../components/common/Layout';
-import { useAuth } from '../../hooks/useAuth';
 import { useToast } from '../../components/common/Toast';
 import { guiasService } from '../../services/guias.service';
 import { conveniosService } from '../../services/convenios.service';
+import { pacientesService } from '../../services/pacientes.service';
 import { comTimeout } from '../../utils/comTimeout';
 import { dataLocalISO, formatarMoeda } from '../../utils/formatters';
 import { LotesTiss, baixarXmlDoLote } from './LotesTiss';
@@ -37,9 +37,9 @@ const botaoClaro = { padding: '3px 8px', fontSize: '12.5px', backgroundColor: '#
 
 export function GuiasPage() {
   const toast = useToast();
-  // O Financeiro não edita o cadastro do paciente (o banco não deixa): quem
-  // corrige a carteirinha é a Recepção.
-  const { funcao } = useAuth();
+  // O Financeiro não edita o cadastro do paciente, só a carteirinha
+  // (migração 69), aqui mesmo na guia.
+  const [carteirinha, setCarteirinha] = React.useState(null); // { guiaId, pacienteId, versao, numero, validade }
   const [de, setDe] = React.useState(primeiroDoMes);
   const [ate, setAte] = React.useState(dataLocalISO);
   const [convenioId, setConvenioId] = React.useState('');
@@ -116,13 +116,44 @@ export function GuiasPage() {
     }
   };
 
+  // Lê a versão atual do cadastro: a correção só passa se ninguém mudou o
+  // paciente desde então (o banco avisa o conflito).
+  const abrirCarteirinha = async (g) => {
+    try {
+      const p = await comTimeout(pacientesService.buscarPorId(g.pacienteId));
+      setEditando(null);
+      setCarteirinha({ guiaId: g.id, pacienteId: g.pacienteId, versao: p.versaoCadastro, numero: p.carteirinhaNumero || '', validade: p.carteirinhaValidade || '' });
+    } catch (err) {
+      toast.error('Não foi possível abrir o paciente: ' + err.message);
+    }
+  };
+  const salvarCarteirinha = async () => {
+    if (!carteirinha.numero) { toast.warning('Informe o número da carteirinha.'); return; }
+    setSalvando(true);
+    try {
+      await comTimeout(pacientesService.atualizarCarteirinha(carteirinha.pacienteId, carteirinha.versao, carteirinha));
+      setCarteirinha(null);
+      toast.success('Carteirinha corrigida.');
+      carregar();
+    } catch (err) {
+      toast.error(err.code === 'P4090'
+        ? 'O cadastro deste paciente foi alterado por outra pessoa. Feche e abra de novo para ver a carteirinha atual.'
+        : 'Erro ao corrigir a carteirinha: ' + err.message);
+    } finally {
+      setSalvando(false);
+    }
+  };
+
   const pendencia = (g, texto) => {
     const onde = ONDE_CORRIGIR[texto];
     let acao = null;
     if (onde === 'paciente') {
-      acao = funcao === 'Financeiro'
-        ? <span style={{ color: '#6b7280' }}>a Recepção corrige no cadastro do paciente</span>
-        : <Link to={`/pacientes?editar=${g.pacienteId}`}>corrigir no cadastro</Link>;
+      acao = (
+        <button type="button" style={{ ...botaoClaro, padding: '0 6px' }} aria-label={`Corrigir carteirinha de ${g.paciente}`}
+          onClick={() => abrirCarteirinha(g)}>
+          corrigir
+        </button>
+      );
     }
     else if (onde === 'convenios') acao = <Link to="/financeiro/config">Convênios e tabelas</Link>;
     else if (onde === 'administracao') acao = <span style={{ color: '#6b7280' }}>em Administração</span>;
@@ -252,6 +283,27 @@ export function GuiasPage() {
                                 )}
                           </td>
                         </tr>
+                        {carteirinha?.guiaId === g.id && (
+                          <tr>
+                            <td colSpan={9} style={{ ...td, backgroundColor: '#eff6ff' }}>
+                              <div role="region" aria-label={`Carteirinha de ${g.paciente}`} style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                                <strong style={{ alignSelf: 'center' }}>💳 Carteirinha de {g.paciente}</strong>
+                                <label style={{ fontSize: '14px' }}>Nº da carteirinha<br />
+                                  <input value={carteirinha.numero} maxLength={20} onChange={e => setCarteirinha(x => ({ ...x, numero: e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 20) }))} style={{ padding: '6px', width: '200px' }} />
+                                </label>
+                                <label style={{ fontSize: '14px' }}>Validade<br />
+                                  <input type="date" value={carteirinha.validade} onChange={e => setCarteirinha(x => ({ ...x, validade: e.target.value }))} style={{ padding: '6px' }} />
+                                </label>
+                                <button type="button" onClick={salvarCarteirinha} disabled={salvando}
+                                  style={{ padding: '7px 14px', backgroundColor: '#1d4ed8', color: 'white', border: 'none', borderRadius: '4px', fontWeight: 'bold', cursor: 'pointer' }}>
+                                  {salvando ? 'Salvando...' : 'Salvar carteirinha'}
+                                </button>
+                                <button type="button" onClick={() => setCarteirinha(null)} style={{ padding: '7px 14px', backgroundColor: '#f3f4f6', border: '1px solid #d1d5db', borderRadius: '4px', cursor: 'pointer' }}>Fechar</button>
+                                <span style={{ fontSize: '13px', color: '#6b7280' }}>Só o número e a validade; o resto do cadastro fica com a Recepção.</span>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
                         {editando?.id === g.id && (
                           <tr>
                             <td colSpan={9} style={{ ...td, backgroundColor: '#fffbeb' }}>

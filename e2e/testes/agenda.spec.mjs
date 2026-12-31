@@ -576,3 +576,34 @@ test('lote TISS: o Financeiro junta a guia pronta num lote, baixa o XML (válido
     limparAtendimentos(a);
   }
 });
+
+test('Financeiro corrige a carteirinha na própria guia, sem abrir o cadastro do paciente', async ({ page }) => {
+  const b = idPaciente('E2E Paciente B');
+  limparAtendimentos(b);
+  const conv = sql("SELECT id FROM public.convenios WHERE nome = 'E2E Convênio'");
+  sql(`UPDATE public.pacientes SET convenio_id = '${conv}', carteirinha_numero = NULL, carteirinha_validade = NULL WHERE id = '${b}';
+       INSERT INTO public.agendamentos (paciente_id, medico_id, data, hora, procedimento_id, convenio_id)
+       SELECT '${b}', u.id, (now() AT TIME ZONE 'America/Sao_Paulo')::date, '06:40', p.id, '${conv}'
+         FROM auth.users u, public.procedimentos p WHERE u.email = 'e2e-medico@example.invalid' AND p.nome = 'E2E Consulta';
+       UPDATE public.agendamentos SET status = 'Aguardando' WHERE paciente_id = '${b}';
+       UPDATE public.agendamentos SET status = 'Em atendimento' WHERE paciente_id = '${b}';
+       UPDATE public.agendamentos SET status = 'Realizado' WHERE paciente_id = '${b}'`);
+  try {
+    await entrar(page, 'financeiro');
+    await page.goto('/financeiro/guias');
+    const guia = page.getByRole('table', { name: 'Guias de convênio' }).getByRole('row', { name: /^\d+ .*E2E Paciente B/i });
+    await expect(guia).toContainText('Nº da carteirinha do paciente');
+    await guia.getByRole('button', { name: /Corrigir carteirinha/ }).click();
+    const painel = page.getByRole('region', { name: /Carteirinha de/ });
+    await painel.getByLabel('Nº da carteirinha').fill('fin-778');
+    await painel.getByLabel('Validade').fill('2032-03-31');
+    await painel.getByRole('button', { name: 'Salvar carteirinha' }).click();
+    await expect(page.getByText('Carteirinha corrigida.')).toBeVisible();
+    await expect(guia).not.toContainText('Nº da carteirinha do paciente');
+    await expect(guia).toContainText('💳 FIN778');
+    expect(sql(`SELECT carteirinha_numero || ' ' || carteirinha_validade FROM public.pacientes WHERE id = '${b}'`)).toBe('FIN778 2032-03-31');
+  } finally {
+    sql(`UPDATE public.pacientes SET carteirinha_numero = NULL, carteirinha_validade = NULL WHERE id = '${b}'`);
+    limparAtendimentos(b);
+  }
+});
