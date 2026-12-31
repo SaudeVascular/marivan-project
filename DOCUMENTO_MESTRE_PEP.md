@@ -37,7 +37,7 @@ A chave `service_role` nunca pertence ao bundle ou às variáveis do frontend.
 | Ambiente | Uso | Banco | Usuários |
 |---|---|---|---|
 | Produção | https://marivan-project.vercel.app | Supabase `vhaadfzdvhdztfrilohf`, migrações 01–42 (43 em diante pendentes) | Sem uso real até a liberação; equipe real criada por convite quando liberada |
-| Homologação | Previews da Vercel (cada pull request) | Supabase `snhmydckyypgucwbsaus`, migrações 01–67 (68–69 a aplicar) | Só contas fictícias: Administrador, Médico, Enfermagem, Recepção e Financeiro |
+| Homologação | Previews da Vercel (cada pull request) | Supabase `snhmydckyypgucwbsaus`, migrações 01–67 (68–70 a aplicar) | Só contas fictícias: Administrador, Médico, Enfermagem, Recepção e Financeiro |
 | Local | `npm start` no computador de desenvolvimento | Supabase local (Docker) | Só contas fictícias |
 
 Cada ambiente tem seu próprio Auth: uma conta de um não existe nos outros.

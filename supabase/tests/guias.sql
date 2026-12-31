@@ -4,6 +4,7 @@
 -- Migração 66: lotes de guias prontas (um convênio, um tipo).
 -- Migração 67: retorno da operadora, glosa e recurso.
 -- Migração 68: a data de pagamento do convênio é a mesma na guia e na cobrança.
+-- Migração 70: cobrança de guia faturada só se baixa pelo retorno.
 BEGIN;
 SELECT set_config('pep.leitura_clinica', 'sim', true);
 INSERT INTO auth.users (id, email) VALUES
@@ -176,10 +177,18 @@ BEGIN
   UPDATE public.agendamentos SET status = 'Em atendimento' WHERE id = ag_total;
   UPDATE public.agendamentos SET status = 'Realizado' WHERE id = ag_total;
   PERFORM pg_temp.como('e1000000-0000-4000-8000-000000000003');
+  -- Baixada à mão no Financeiro antes do lote (guia ainda aberta: pode).
+  UPDATE public.cobrancas SET status = 'Pago', forma_pagamento = 'Convênio' WHERE agendamento_id = ag_total;
   SELECT * INTO lote FROM public.criar_lote(conv, 'Consulta', ARRAY(SELECT id FROM public.guias WHERE agendamento_id = ag_total));
   PERFORM public.marcar_lote_enviado(lote.id, 'PROT-2', hoje);
+  -- Com a guia enviada, a baixa manual é recusada com o caminho certo.
+  PERFORM pg_temp.assert_ok(pg_temp.erro(format('UPDATE public.cobrancas SET status = %L WHERE agendamento_id = %L', 'Pendente', ag_total)) = '22023',
+    'cobrança de guia enviada não se altera à mão');
+  PERFORM pg_temp.assert_ok(pg_temp.erro(format('UPDATE public.cobrancas SET valor_glosa = 10 WHERE agendamento_id = %L', ag_total)) = '22023',
+    'nem a glosa');
   PERFORM public.registrar_retorno_guia((SELECT id FROM public.guias WHERE agendamento_id = ag_total), 0, hoje - 3, NULL, 'Sem cobertura');
-  PERFORM pg_temp.assert_ok((SELECT status = 'Glosado' AND data_pagamento IS NULL FROM public.cobrancas WHERE agendamento_id = ag_total), 'glosa total');
+  PERFORM pg_temp.assert_ok((SELECT status = 'Glosado' AND data_pagamento IS NULL FROM public.cobrancas WHERE agendamento_id = ag_total),
+    'glosa total: o retorno substitui a baixa manual anterior');
   PERFORM public.registrar_recurso_glosa((SELECT id FROM public.guias WHERE agendamento_id = ag_total), hoje - 2, NULL, 'Procedimento coberto pelo contrato.');
   PERFORM public.resultado_recurso_glosa((SELECT id FROM public.guias WHERE agendamento_id = ag_total), 150, hoje - 1);
   PERFORM pg_temp.assert_ok((SELECT c.status = 'Pago' AND c.valor_glosa = 0 AND c.data_pagamento = hoje - 1 AND gg.data_pagamento = hoje - 1 AND gg.status = 'Paga'
